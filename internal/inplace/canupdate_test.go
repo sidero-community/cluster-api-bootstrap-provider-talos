@@ -155,6 +155,11 @@ func TestCanUpdateMachine_BootstrapConfig(t *testing.T) {
 			}},
 		},
 		{
+			name:    "reset on delete change is absorbed",
+			current: map[string]any{"generateType": "worker"},
+			desired: map[string]any{"generateType": "worker", "resetOnDelete": true},
+		},
+		{
 			name:    "clearing a field is absorbed",
 			current: map[string]any{"generateType": "worker", "talosVersion": "v1.12"},
 			desired: map[string]any{"generateType": "worker"},
@@ -255,6 +260,11 @@ func TestCanUpdateMachine_InfrastructureMachine(t *testing.T) {
 			name:    "vars change is absorbed",
 			current: map[string]any{"vars": map[string]any{"k": "a"}},
 			desired: map[string]any{"vars": map[string]any{"k": "b"}},
+		},
+		{
+			name:    "reuse installed image change is absorbed",
+			current: map[string]any{"hardwareName": "hw-1"},
+			desired: map[string]any{"hardwareName": "hw-1", "reuseInstalledImage": true},
 		},
 		{
 			name:    "removing the iso url is absorbed",

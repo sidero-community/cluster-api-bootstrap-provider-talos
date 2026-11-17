@@ -32,7 +32,7 @@ func TestTalosConfigRoundTripPreservesImageFactory(t *testing.T) {
 
 	hub := &bootstrapv1beta1.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
-		Spec:       bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14", ImageFactory: imageFactorySpec()},
+		Spec:       bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14", ImageFactory: imageFactorySpec(), ResetOnDelete: true},
 		Status: bootstrapv1beta1.TalosConfigStatus{ImageFactory: &bootstrapv1beta1.ImageFactoryStatus{
 			TalosVersion: "v1.14.2", SchematicID: "abc", InstallerImage: "factory.talos.dev/metal-installer/abc:v1.14.2", ObservedInputs: "deadbeef",
 		}},
@@ -47,6 +47,7 @@ func TestTalosConfigRoundTripPreservesImageFactory(t *testing.T) {
 
 	assert.Equal(t, hub.Spec, restored.Spec)
 	assert.Equal(t, hub.Status.ImageFactory, restored.Status.ImageFactory)
+	assert.True(t, restored.Spec.ResetOnDelete, "resetOnDelete exists only in the hub")
 }
 
 func TestTalosConfigTemplateRoundTripPreservesImageFactory(t *testing.T) {
@@ -54,6 +55,7 @@ func TestTalosConfigTemplateRoundTripPreservesImageFactory(t *testing.T) {
 
 	hub := templateHub()
 	hub.Spec.Template.Spec.ImageFactory = imageFactorySpec()
+	hub.Spec.Template.Spec.ResetOnDelete = true
 
 	spoke := &bootstrapv1alpha3.TalosConfigTemplate{}
 	require.NoError(t, spoke.ConvertFrom(hub))

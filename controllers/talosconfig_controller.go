@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	jsonpatch "github.com/evanphx/json-patch"
 	"github.com/go-logr/logr"
@@ -81,6 +82,15 @@ type TalosConfigReconciler struct {
 	// Talos version for the installer image. Required when any TalosConfig sets the block;
 	// nil is only acceptable for deployments that never do.
 	ImageFactory imagefactory.API
+
+	// ResetTimeout is how long a deleting Machine is held for its reset (spec.resetOnDelete)
+	// before it is let go without one, and ResetSettle how long after the reset was accepted
+	// the node is given to wipe its disk and shut down. Zero means the defaults.
+	ResetTimeout time.Duration
+	ResetSettle  time.Duration
+
+	// now is the clock, replaced in tests.
+	now func() time.Time
 }
 
 type TalosConfigScope struct {
@@ -248,6 +258,12 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		Cluster:     cluster,
 	}
 
+	// A worker that asked to be reset on deletion is stamped while it lives and reset when
+	// Cluster API holds it at the pre-terminate phase; a deleting Machine needs nothing else.
+	if result, done, err := r.reconcileResetOnDelete(ctx, log, tcScope); err != nil || done {
+		return result, err
+	}
+
 	// bail super early if it's already ready
 	//
 	// An in-place update is the one case where a ready config must be reconciled again: the
@@ -337,6 +353,13 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if err = r.reconcileGenerate(ctx, tcScope); err != nil {
 		markDataSecretGenerationFailed(config, err)
 
+		return ctrl.Result{}, err
+	}
+
+	// The image is resolved by now. The Machine must say which one it installs before the
+	// configuration reports ready, as the infrastructure provider reads it when it starts
+	// provisioning.
+	if _, _, err = r.reconcileResetOnDelete(ctx, log, tcScope); err != nil {
 		return ctrl.Result{}, err
 	}
 
