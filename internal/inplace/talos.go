@@ -33,10 +33,10 @@ type NodeClient interface {
 	// whether the change requires a reboot.
 	ApplyConfig(ctx context.Context, data []byte) error
 
-	// Upgrade drives a lifecycle upgrade to image: pull, install and reboot. It blocks for as
-	// long as the install takes and returns once the reboot has been requested. Talos cordons
-	// and drains the node itself as part of the reboot.
-	Upgrade(ctx context.Context, image string) error
+	// Upgrade drives a lifecycle upgrade to image: pull, install, beforeReboot and reboot. It
+	// blocks for as long as the install takes and returns once the reboot has been requested.
+	// Talos does not drain the node on reboot; beforeReboot is where the caller does.
+	Upgrade(ctx context.Context, image string, beforeReboot func(context.Context) error) error
 
 	// LegacyUpgrade asks a node that predates the lifecycle service (Talos before 1.13) to
 	// upgrade itself through the machine service, and returns as soon as it has been asked.
@@ -128,13 +128,14 @@ func (t *talosNodeClient) ApplyConfig(ctx context.Context, data []byte) error {
 	return nil
 }
 
-func (t *talosNodeClient) Upgrade(ctx context.Context, image string) error {
-	return lifecycleUpgrade(ctx, t.upgrade, image)
+func (t *talosNodeClient) Upgrade(ctx context.Context, image string, beforeReboot func(context.Context) error) error {
+	return lifecycleUpgrade(ctx, t.upgrade, image, beforeReboot)
 }
 
 func (t *talosNodeClient) LegacyUpgrade(ctx context.Context, image string) error {
 	// Nodes before Talos 1.13 serve only the machine service upgrade, which Talos 1.14
-	// deprecates; it is kept for them alone. The node performs the whole sequence itself.
+	// deprecates; it is kept for them alone. The node performs the whole sequence itself,
+	// including the cordon and drain.
 	_, err := t.client.Upgrade(ctx, image, false, false) //nolint:staticcheck // pre-1.13 nodes have nothing else
 	if err != nil {
 		return fmt.Errorf("failed to upgrade Talos to %q: %w", image, err)

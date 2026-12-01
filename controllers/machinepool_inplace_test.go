@@ -119,7 +119,7 @@ func (r *recordingNode) ApplyConfig(_ context.Context, data []byte) error {
 	return nil
 }
 
-func (r *recordingNode) Upgrade(_ context.Context, image string) error {
+func (r *recordingNode) Upgrade(_ context.Context, image string, _ func(context.Context) error) error {
 	r.recorder.mu.Lock()
 	defer r.recorder.mu.Unlock()
 

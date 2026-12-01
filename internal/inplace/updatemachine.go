@@ -7,6 +7,7 @@ package inplace
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -74,12 +75,14 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 		return
 	}
 
-	endpoints, err := h.machineEndpoints(ctx, &machine)
+	live, err := h.liveMachine(ctx, &machine)
 	if err != nil {
 		respondRetryFailure(&resp.CommonRetryResponse, "failed to read machine addresses", err, log)
 
 		return
 	}
+
+	endpoints := MachineAddresses(live)
 
 	if len(endpoints) == 0 {
 		log.Info("machine has no addresses yet, waiting")
@@ -174,6 +177,7 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 		h.continueUpgrade(ctx, log, resp, node, upgradeTarget{
 			machine:   machineKey,
 			cluster:   clusterKey,
+			node:      live.Status.NodeRef.Name,
 			endpoints: endpoints,
 			image:     desiredImage,
 			running:   runningVersion,
@@ -207,6 +211,16 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 		h.applies.forget(machineKey)
 	}
 
+	// The node runs the desired version: lift the cordon a lifecycle upgrade set before its
+	// reboot. This also covers an upgrade that a controller restart took out of the tracker.
+	if nodeName := live.Status.NodeRef.Name; nodeName != "" {
+		if err := h.drainer.Uncordon(ctx, clusterKey, nodeName); err != nil {
+			respondRetryFailure(&resp.CommonRetryResponse, "failed to uncordon the node", err, log)
+
+			return
+		}
+	}
+
 	// The node runs the desired version, so any sequence recorded for it is over.
 	h.upgrades.forget(machineKey)
 
@@ -220,6 +234,7 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 type upgradeTarget struct {
 	machine   types.NamespacedName
 	cluster   types.NamespacedName
+	node      string // the workload cluster Node, empty before the machine has joined
 	endpoints []string
 	image     string
 	running   string
@@ -265,7 +280,7 @@ func (h *Handler) continueUpgrade(ctx context.Context, log logr.Logger, resp *ru
 
 			defer background.Close() //nolint:errcheck // best effort
 
-			return background.Upgrade(ctx, target.image)
+			return background.Upgrade(ctx, target.image, h.drainBeforeReboot(target))
 		})
 
 		respondRetry(resp, fmt.Sprintf("upgrading Talos to %s", target.image))
@@ -281,6 +296,30 @@ func (h *Handler) continueUpgrade(ctx context.Context, log logr.Logger, resp *ru
 		respondRetry(resp, fmt.Sprintf("waiting for the node to reboot into %s", target.image))
 	default:
 		respondRetry(resp, fmt.Sprintf("upgrading Talos to %s", target.image))
+	}
+}
+
+// drainBeforeReboot returns the step that cordons and drains the machine's Node once the new
+// version is installed and before the node reboots into it. A machine without a Node has nothing
+// to drain. A drain that fails, a PodDisruptionBudget that does not allow the eviction within
+// drainTimeout most of all, lifts the cordon again and fails the upgrade, which the next hook
+// call reports and then starts over.
+func (h *Handler) drainBeforeReboot(target upgradeTarget) func(context.Context) error {
+	if target.node == "" {
+		return nil
+	}
+
+	return func(ctx context.Context) error {
+		err := h.drainer.Drain(ctx, target.cluster, target.node)
+		if err == nil {
+			return nil
+		}
+
+		if uncordonErr := h.drainer.Uncordon(ctx, target.cluster, target.node); uncordonErr != nil {
+			err = errors.Join(err, uncordonErr)
+		}
+
+		return fmt.Errorf("failed to drain the node before rebooting it: %w", err)
 	}
 }
 
@@ -498,12 +537,13 @@ func imageTag(image string) string {
 	return image[colon+1:]
 }
 
-// machineEndpoints returns the addresses usable as Talos API endpoints for a machine.
+// liveMachine re-reads the Machine for its status: the addresses usable as Talos API endpoints
+// and the Node it joined as.
 //
-// The Machine is re-read from the API server rather than taken from the hook request. Cluster
-// API strips status when building an UpdateMachine request, treating it purely as desired state,
-// so the addresses on the request object are always empty and waiting on them never completes.
-func (h *Handler) machineEndpoints(ctx context.Context, machine *clusterv1.Machine) ([]string, error) {
+// Cluster API strips status when building an UpdateMachine request, treating it purely as
+// desired state, so the addresses on the request object are always empty and waiting on them
+// never completes.
+func (h *Handler) liveMachine(ctx context.Context, machine *clusterv1.Machine) (*clusterv1.Machine, error) {
 	live := &clusterv1.Machine{}
 
 	key := types.NamespacedName{Namespace: machine.Namespace, Name: machine.Name}
@@ -511,7 +551,7 @@ func (h *Handler) machineEndpoints(ctx context.Context, machine *clusterv1.Machi
 		return nil, fmt.Errorf("reading machine %s: %w", key, err)
 	}
 
-	return MachineAddresses(live), nil
+	return live, nil
 }
 
 // MachineAddresses returns the addresses usable as Talos API endpoints for a machine.
