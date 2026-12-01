@@ -103,7 +103,7 @@ func TestLifecycleUpgradePullsInstallsAndReboots(t *testing.T) {
 	lifecycle := &fakeLifecycle{progress: []*machineapi.LifecycleServiceUpgradeResponse{progressMessage("unpacking"), progressExit(0)}}
 	machine := &fakeMachine{}
 
-	require.NoError(t, lifecycleUpgrade(context.Background(), upgradeClients{images: images, lifecycle: lifecycle, machine: machine}, lifecycleImage))
+	require.NoError(t, lifecycleUpgrade(context.Background(), upgradeClients{images: images, lifecycle: lifecycle, machine: machine}, lifecycleImage, nil))
 
 	assert.Equal(t, []string{lifecycleImage}, images.pulled)
 	require.NotNil(t, lifecycle.request)
@@ -114,13 +114,47 @@ func TestLifecycleUpgradePullsInstallsAndReboots(t *testing.T) {
 	assert.Equal(t, machineapi.RebootRequest_DEFAULT, machine.reboots[0].Mode)
 }
 
+func TestLifecycleUpgradeRunsBeforeRebootAfterTheInstall(t *testing.T) {
+	t.Parallel()
+
+	lifecycle := &fakeLifecycle{progress: []*machineapi.LifecycleServiceUpgradeResponse{progressExit(0)}}
+	machine := &fakeMachine{}
+
+	var rebootsBefore int
+
+	require.NoError(t, lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage, func(context.Context) error {
+		require.NotNil(t, lifecycle.request, "the node is drained once the install is done")
+
+		rebootsBefore = len(machine.reboots)
+
+		return nil
+	}))
+
+	assert.Zero(t, rebootsBefore, "the node is drained before it reboots")
+	assert.Len(t, machine.reboots, 1)
+}
+
+func TestLifecycleUpgradeDoesNotRebootWhenBeforeRebootFails(t *testing.T) {
+	t.Parallel()
+
+	lifecycle := &fakeLifecycle{progress: []*machineapi.LifecycleServiceUpgradeResponse{progressExit(0)}}
+	machine := &fakeMachine{}
+
+	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage, func(context.Context) error {
+		return errors.New("cannot evict pod")
+	})
+
+	require.ErrorContains(t, err, "cannot evict pod")
+	assert.Empty(t, machine.reboots)
+}
+
 func TestLifecycleUpgradeFailsOnANonZeroExitCode(t *testing.T) {
 	t.Parallel()
 
 	lifecycle := &fakeLifecycle{progress: []*machineapi.LifecycleServiceUpgradeResponse{progressMessage("verifying image"), progressExit(2)}}
 	machine := &fakeMachine{}
 
-	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage)
+	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exited with code 2")
@@ -134,7 +168,7 @@ func TestLifecycleUpgradeFailsWhenTheStreamEndsWithoutAnExitCode(t *testing.T) {
 	lifecycle := &fakeLifecycle{progress: []*machineapi.LifecycleServiceUpgradeResponse{progressMessage("unpacking")}}
 	machine := &fakeMachine{}
 
-	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage)
+	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{}, lifecycle: lifecycle, machine: machine}, lifecycleImage, nil)
 
 	require.Error(t, err)
 	assert.Empty(t, machine.reboots)
@@ -145,7 +179,7 @@ func TestLifecycleUpgradeStopsWhenThePullFails(t *testing.T) {
 
 	lifecycle := &fakeLifecycle{}
 
-	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{err: errors.New("registry unreachable")}, lifecycle: lifecycle, machine: &fakeMachine{}}, lifecycleImage)
+	err := lifecycleUpgrade(context.Background(), upgradeClients{images: &fakeImages{err: errors.New("registry unreachable")}, lifecycle: lifecycle, machine: &fakeMachine{}}, lifecycleImage, nil)
 
 	require.ErrorContains(t, err, "registry unreachable")
 	assert.Nil(t, lifecycle.request, "no install without the image")
@@ -161,6 +195,6 @@ func TestNodeClientUpgradeRunsTheLifecycleSequence(t *testing.T) {
 		machine:   machine,
 	}}
 
-	require.NoError(t, node.Upgrade(context.Background(), lifecycleImage))
+	require.NoError(t, node.Upgrade(context.Background(), lifecycleImage, nil))
 	assert.Len(t, machine.reboots, 1)
 }
