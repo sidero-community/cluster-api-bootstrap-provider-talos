@@ -105,11 +105,17 @@ func (f *fakeNode) ApplyConfig(_ context.Context, data []byte) error {
 	return nil
 }
 
-func (f *fakeNode) Upgrade(ctx context.Context, image string) error {
+func (f *fakeNode) Upgrade(ctx context.Context, image string, beforeReboot func(context.Context) error) error {
 	f.mu.Lock()
 	f.upgrades = append(f.upgrades, image)
 	block := f.blockUpgrades
 	f.mu.Unlock()
+
+	if beforeReboot != nil && !block {
+		if err := beforeReboot(ctx); err != nil {
+			return err
+		}
+	}
 
 	if block {
 		<-ctx.Done()
@@ -159,9 +165,44 @@ func (f *fakeNode) LegacyUpgrade(_ context.Context, image string) error {
 
 func (f *fakeNode) Close() error { return nil }
 
+// fakeDrainer records the Nodes the handler drained and uncordoned.
+type fakeDrainer struct {
+	mu sync.Mutex
+
+	drained    []string
+	uncordoned []string
+	drainErr   error
+}
+
+func (f *fakeDrainer) Drain(_ context.Context, _ types.NamespacedName, node string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.drained = append(f.drained, node)
+
+	return f.drainErr
+}
+
+func (f *fakeDrainer) Uncordon(_ context.Context, _ types.NamespacedName, node string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.uncordoned = append(f.uncordoned, node)
+
+	return nil
+}
+
+func (f *fakeDrainer) seen() (drained, uncordoned []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]string(nil), f.drained...), append([]string(nil), f.uncordoned...)
+}
+
 type updateFixture struct {
 	handler *Handler
 	node    *fakeNode
+	drainer *fakeDrainer
 	request *runtimehooksv1.UpdateMachineRequest
 }
 
@@ -200,6 +241,7 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "machine-1"},
 		Status: clusterv1.MachineStatus{
 			Addresses: []clusterv1.MachineAddress{{Type: clusterv1.MachineInternalIP, Address: "192.168.1.10"}},
+			NodeRef:   clusterv1.MachineNodeReference{Name: "node-1"},
 		},
 	}
 
@@ -215,6 +257,9 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 		fake.NewClientBuilder().WithScheme(scheme).WithObjects(secret, liveMachine, liveConfig).Build(),
 		func(context.Context, types.NamespacedName, []string) (NodeClient, error) { return node, nil },
 	)
+
+	drainer := &fakeDrainer{}
+	handler.drainer = drainer
 
 	machine := clusterv1.Machine{
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "machine-1"},
@@ -232,6 +277,7 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 	return &updateFixture{
 		handler: handler,
 		node:    node,
+		drainer: drainer,
 		request: &runtimehooksv1.UpdateMachineRequest{
 			Desired: runtimehooksv1.UpdateMachineRequestObjects{
 				Machine:         machine,
@@ -516,6 +562,40 @@ func TestUpdateMachine_StartsOneLifecycleUpgradeAndKeepsPolling(t *testing.T) {
 	assert.Zero(t, resp.RetryAfterSeconds)
 	_, tracked := f.handler.upgrades.get(types.NamespacedName{Namespace: "default", Name: "machine-1"})
 	assert.False(t, tracked)
+
+	drained, uncordoned := f.drainer.seen()
+	assert.Equal(t, []string{"node-1"}, drained, "the node is drained before the reboot")
+	assert.Equal(t, []string{"node-1"}, uncordoned, "and uncordoned once it runs the new version")
+}
+
+func TestUpdateMachine_FailsTheUpgradeAndUncordonsWhenTheDrainFails(t *testing.T) {
+	t.Parallel()
+
+	f := newUpdateFixture(t, "v1.13.0", "factory.talos.dev/metal-installer/abc:v1.14.0", freshHash(t), "")
+	f.drainer.drainErr = errors.New("cannot evict pod as it would violate the pod's disruption budget")
+
+	f.update(t)
+
+	var current upgrade
+
+	require.Eventually(t, func() bool {
+		var ok bool
+
+		current, ok = f.handler.upgrades.get(types.NamespacedName{Namespace: "default", Name: "machine-1"})
+
+		return ok && current.done
+	}, time.Second, 10*time.Millisecond)
+
+	require.ErrorContains(t, current.err, "failed to drain the node before rebooting it")
+	require.ErrorContains(t, current.err, "disruption budget")
+
+	resp := &runtimehooksv1.UpdateMachineResponse{}
+	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
+	assert.Equal(t, runtimehooksv1.ResponseStatusFailure, resp.Status)
+	assert.Contains(t, resp.Message, "failed to upgrade Talos")
+
+	_, uncordoned := f.drainer.seen()
+	assert.Equal(t, []string{"node-1"}, uncordoned, "a failed drain does not leave the node cordoned")
 }
 
 func TestUpdateMachine_ReportsAFailedLifecycleUpgradeOnceThenRetries(t *testing.T) {

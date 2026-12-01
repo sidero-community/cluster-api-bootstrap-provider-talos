@@ -29,10 +29,12 @@ var systemContainerd = &common.ContainerdInstance{
 }
 
 // lifecycleUpgrade upgrades a node the way talosctl 1.14 does: pull the installer image into the
-// system containerd, stream the install until it reports an exit code, then reboot. Talos cordons
-// and drains the node itself as part of its reboot sequence. It returns once the reboot has been
-// requested, which can be many minutes after it was called.
-func lifecycleUpgrade(ctx context.Context, c upgradeClients, image string) error {
+// system containerd, stream the install until it reports an exit code, run beforeReboot, then
+// reboot. Talos' reboot sequence does not drain the node, so beforeReboot is where the caller
+// drains it, as talosctl upgrade --drain does; an error from it stops the upgrade before the
+// reboot. It returns once the reboot has been requested, which can be many minutes after it was
+// called.
+func lifecycleUpgrade(ctx context.Context, c upgradeClients, image string, beforeReboot func(context.Context) error) error {
 	pull, err := c.images.Pull(ctx, &machineapi.ImageServicePullRequest{Containerd: systemContainerd, ImageRef: image})
 	if err != nil {
 		return fmt.Errorf("failed to start pulling %q: %w", image, err)
@@ -52,6 +54,12 @@ func lifecycleUpgrade(ctx context.Context, c upgradeClients, image string) error
 
 	if err := waitForInstall(install, image); err != nil {
 		return err
+	}
+
+	if beforeReboot != nil {
+		if err := beforeReboot(ctx); err != nil {
+			return err
+		}
 	}
 
 	if _, err := c.machine.Reboot(ctx, &machineapi.RebootRequest{Mode: machineapi.RebootRequest_DEFAULT}); err != nil {

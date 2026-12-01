@@ -28,6 +28,7 @@ type runtimeRawExtension = runtime.RawExtension
 type Handler struct {
 	client        client.Client
 	newNodeClient NodeClientFactory
+	drainer       NodeDrainer
 	upgrades      *upgradeTracker
 	applies       *applyTracker
 
@@ -43,6 +44,7 @@ func NewHandler(c client.Client, factory NodeClientFactory) *Handler {
 	return &Handler{
 		client:        c,
 		newNodeClient: factory,
+		drainer:       NewNodeDrainer(c),
 		upgrades:      newUpgradeTracker(),
 		applies:       newApplyTracker(),
 
