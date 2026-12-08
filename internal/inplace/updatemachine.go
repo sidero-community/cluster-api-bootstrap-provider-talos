@@ -212,12 +212,18 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 	}
 
 	// The node runs the desired version: lift the cordon a lifecycle upgrade set before its
-	// reboot. This also covers an upgrade that a controller restart took out of the tracker.
+	// reboot. The check also runs when no upgrade is tracked, to cover one that a controller
+	// restart took out of the tracker; there it only reads the Node, and a failure is logged
+	// rather than holding up an update that did not drain the node.
 	if nodeName := live.Status.NodeRef.Name; nodeName != "" {
 		if err := h.drainer.Uncordon(ctx, clusterKey, nodeName); err != nil {
-			respondRetryFailure(&resp.CommonRetryResponse, "failed to uncordon the node", err, log)
+			if _, upgraded := h.upgrades.get(machineKey); upgraded {
+				respondRetryFailure(&resp.CommonRetryResponse, "failed to uncordon the node", err, log)
 
-			return
+				return
+			}
+
+			log.Info("cannot check the node for a cordon left by an earlier upgrade", "error", err.Error())
 		}
 	}
 

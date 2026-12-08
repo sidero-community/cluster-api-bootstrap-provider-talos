@@ -169,9 +169,10 @@ func (f *fakeNode) Close() error { return nil }
 type fakeDrainer struct {
 	mu sync.Mutex
 
-	drained    []string
-	uncordoned []string
-	drainErr   error
+	drained     []string
+	uncordoned  []string
+	drainErr    error
+	uncordonErr error
 }
 
 func (f *fakeDrainer) Drain(_ context.Context, _ types.NamespacedName, node string) error {
@@ -189,7 +190,7 @@ func (f *fakeDrainer) Uncordon(_ context.Context, _ types.NamespacedName, node s
 
 	f.uncordoned = append(f.uncordoned, node)
 
-	return nil
+	return f.uncordonErr
 }
 
 func (f *fakeDrainer) seen() (drained, uncordoned []string) {
@@ -349,6 +350,20 @@ func TestUpdateMachine_AppliesConfigWhenFresh(t *testing.T) {
 	assert.Empty(t, f.node.upgrades, "running version already matches the desired image")
 	assert.Zero(t, resp.RetryAfterSeconds, "config-only change should complete")
 	assert.Zero(t, f.node.apiServerCalls, "a worker has no kube-apiserver to wait for")
+
+	drained, _ := f.drainer.seen()
+	assert.Empty(t, drained, "a change Talos applies without an upgrade does not drain the node")
+}
+
+func TestUpdateMachine_ConfigOnlyChangeDoesNotDependOnTheWorkloadCluster(t *testing.T) {
+	t.Parallel()
+
+	f := newUpdateFixture(t, "v1.13.0", "ghcr.io/siderolabs/installer:v1.13.0", freshHash(t), "")
+	f.drainer.uncordonErr = errors.New("workload cluster unreachable")
+
+	resp := f.update(t)
+
+	assert.Zero(t, resp.RetryAfterSeconds, "the update completes although the cordon check failed")
 }
 
 // withPlaceholderKubelet adds the kubelet provider-id argument, set to the placeholder, to a
