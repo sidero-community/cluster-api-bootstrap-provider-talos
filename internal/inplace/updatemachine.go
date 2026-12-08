@@ -211,19 +211,22 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 		h.applies.forget(machineKey)
 	}
 
-	// The node runs the desired version: lift the cordon a lifecycle upgrade set before its
-	// reboot. The check also runs when no upgrade is tracked, to cover one that a controller
-	// restart took out of the tracker; there it only reads the Node, and a failure is logged
-	// rather than holding up an update that did not drain the node.
+	// The node runs the desired version: lift the cordon the lifecycle upgrade set before its
+	// reboot. Only an upgrade this controller tracks can have set one, so an update Talos applied
+	// without one never reaches out to the workload cluster. An upgrade that a controller restart
+	// took out of the tracker leaves its cordon, marked with cordonedAnnotation, in place.
 	if nodeName := live.Status.NodeRef.Name; nodeName != "" {
-		if err := h.drainer.Uncordon(ctx, clusterKey, nodeName); err != nil {
-			if _, upgraded := h.upgrades.get(machineKey); upgraded {
+		if _, upgraded := h.upgrades.get(machineKey); upgraded {
+			uncordonCtx, cancel := context.WithTimeout(ctx, uncordonTimeout)
+			err := h.drainer.Uncordon(uncordonCtx, clusterKey, nodeName)
+
+			cancel()
+
+			if err != nil {
 				respondRetryFailure(&resp.CommonRetryResponse, "failed to uncordon the node", err, log)
 
 				return
 			}
-
-			log.Info("cannot check the node for a cordon left by an earlier upgrade", "error", err.Error())
 		}
 	}
 
@@ -321,7 +324,12 @@ func (h *Handler) drainBeforeReboot(target upgradeTarget) func(context.Context) 
 			return nil
 		}
 
-		if uncordonErr := h.drainer.Uncordon(ctx, target.cluster, target.node); uncordonErr != nil {
+		// The upgrade's own context may be what ended the drain, cancelled or out of time; lifting
+		// the cordon must not depend on it.
+		uncordonCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), uncordonTimeout)
+		defer cancel()
+
+		if uncordonErr := h.drainer.Uncordon(uncordonCtx, target.cluster, target.node); uncordonErr != nil {
 			err = errors.Join(err, uncordonErr)
 		}
 

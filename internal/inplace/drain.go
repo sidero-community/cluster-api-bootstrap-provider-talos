@@ -27,9 +27,21 @@ import (
 // cordon carrying it while the node runs.
 const cordonedAnnotation = "bootstrap.cluster.x-k8s.io/in-place-cordoned"
 
-// drainTimeout bounds the eviction of a node's pods before an upgrade reboots it. It matches the
-// default of talosctl upgrade --drain.
-const drainTimeout = 5 * time.Minute
+const (
+	// drainTimeout bounds the eviction of a node's pods before an upgrade reboots it. It matches
+	// the default of talosctl upgrade --drain. Pods are evicted in parallel, so it bounds the
+	// slowest pod rather than the sum. A drain that runs out fails the upgrade instead of
+	// rebooting the node with pods still on it.
+	drainTimeout = 5 * time.Minute
+
+	// evictRetryDelay is the pause before retrying an eviction that a PodDisruptionBudget refused,
+	// as in kubectl drain.
+	evictRetryDelay = 5 * time.Second
+
+	// uncordonTimeout bounds lifting the cordon. It runs within a hook call, which Cluster API
+	// gives 10 seconds by default.
+	uncordonTimeout = 5 * time.Second
+)
 
 // NodeDrainer cordons and drains a workload cluster Node before an upgrade reboots it, and
 // uncordons it once the node runs the new version.
@@ -81,15 +93,16 @@ func (d *workloadDrainer) Drain(ctx context.Context, cluster types.NamespacedNam
 	defer cancel()
 
 	helper := &kubedrain.Helper{
-		Ctx:                 drainCtx,
-		Client:              clientset,
-		Force:               true,
-		GracePeriodSeconds:  -1,
-		IgnoreAllDaemonSets: true,
-		DeleteEmptyDirData:  true,
-		Timeout:             drainTimeout,
-		Out:                 io.Discard,
-		ErrOut:              io.Discard,
+		Ctx:                  drainCtx,
+		Client:               clientset,
+		Force:                true,
+		GracePeriodSeconds:   -1,
+		IgnoreAllDaemonSets:  true,
+		DeleteEmptyDirData:   true,
+		Timeout:              drainTimeout,
+		EvictErrorRetryDelay: evictRetryDelay,
+		Out:                  io.Discard,
+		ErrOut:               io.Discard,
 	}
 
 	if err := kubedrain.RunNodeDrain(helper, node); err != nil {

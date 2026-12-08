@@ -193,6 +193,13 @@ func (f *fakeDrainer) Uncordon(_ context.Context, _ types.NamespacedName, node s
 	return f.uncordonErr
 }
 
+func (f *fakeDrainer) setUncordonErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.uncordonErr = err
+}
+
 func (f *fakeDrainer) seen() (drained, uncordoned []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -355,7 +362,7 @@ func TestUpdateMachine_AppliesConfigWhenFresh(t *testing.T) {
 	assert.Empty(t, drained, "a change Talos applies without an upgrade does not drain the node")
 }
 
-func TestUpdateMachine_ConfigOnlyChangeDoesNotDependOnTheWorkloadCluster(t *testing.T) {
+func TestUpdateMachine_ConfigOnlyChangeDoesNotReachTheWorkloadCluster(t *testing.T) {
 	t.Parallel()
 
 	f := newUpdateFixture(t, "v1.13.0", "ghcr.io/siderolabs/installer:v1.13.0", freshHash(t), "")
@@ -363,7 +370,39 @@ func TestUpdateMachine_ConfigOnlyChangeDoesNotDependOnTheWorkloadCluster(t *test
 
 	resp := f.update(t)
 
-	assert.Zero(t, resp.RetryAfterSeconds, "the update completes although the cordon check failed")
+	assert.Zero(t, resp.RetryAfterSeconds, "the update completes")
+
+	drained, uncordoned := f.drainer.seen()
+	assert.Empty(t, drained)
+	assert.Empty(t, uncordoned, "without an upgrade there is no cordon to lift")
+}
+
+func TestUpdateMachine_RetriesTheUncordonAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+
+	f := newUpdateFixture(t, "v1.13.0", "factory.talos.dev/metal-installer/abc:v1.14.0", freshHash(t), "")
+	f.update(t)
+
+	require.Eventually(t, func() bool {
+		current, ok := f.handler.upgrades.get(types.NamespacedName{Namespace: "default", Name: "machine-1"})
+
+		return ok && current.done
+	}, time.Second, 10*time.Millisecond)
+
+	f.node.setVersion("v1.14.0")
+	f.drainer.setUncordonErr(errors.New("workload cluster unreachable"))
+
+	resp := &runtimehooksv1.UpdateMachineResponse{}
+	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
+	assert.Equal(t, runtimehooksv1.ResponseStatusFailure, resp.Status, "the cordon must not be left behind")
+
+	f.drainer.setUncordonErr(nil)
+
+	resp = f.update(t)
+	assert.Zero(t, resp.RetryAfterSeconds)
+
+	_, uncordoned := f.drainer.seen()
+	assert.Equal(t, []string{"node-1", "node-1"}, uncordoned)
 }
 
 // withPlaceholderKubelet adds the kubelet provider-id argument, set to the placeholder, to a
