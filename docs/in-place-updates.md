@@ -214,7 +214,11 @@ would be applied, compare `<pool>-bootstrap-data` against a rendering of the cur
 
 - **No Talos upgrades.** Installer image changes are written into the configuration but
   no upgrade is started, because rebooting pool members is not something this controller can
-  coordinate. Roll the pool to change the Talos version.
+  coordinate. Roll the pool to change the Talos version. The bootstrap data Secret carries the
+  resolved image as `bootstrap.cluster.x-k8s.io/installer-image`, so an infrastructure provider
+  can tell which members install an older one and re-image them; Cluster API Provider
+  Tinkerbell's `TinkerbellMachinePool` does. The annotation is absent when the image does not
+  come from `spec.imageFactory`.
 - **Installer image.** The installer image comes from `spec.imageFactory` on the TalosConfig and
   is rendered and hashed for a pool exactly as for a Machine.
 - **Pool Machines are required.** Cluster API creates them only when the infrastructure provider

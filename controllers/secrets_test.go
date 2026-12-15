@@ -106,7 +106,7 @@ func TestWriteBootstrapData_CreatesSecretWithHash(t *testing.T) {
 
 	r, scope := newSecretsScope(t, false, nil)
 
-	name, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v1"), "hash-1")
+	name, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v1"), "hash-1", "")
 	require.NoError(t, err)
 	assert.Equal(t, bootstrapSecretName, name)
 
@@ -121,7 +121,7 @@ func TestWriteBootstrapData_LeavesExistingSecretAlone(t *testing.T) {
 
 	r, scope := newSecretsScope(t, false, existingSecret("config-v1", "hash-1"))
 
-	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2")
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2", "")
 	require.NoError(t, err)
 
 	secret := readSecret(t, r, scope)
@@ -134,7 +134,7 @@ func TestWriteBootstrapData_RegeneratesDuringInPlaceUpdate(t *testing.T) {
 
 	r, scope := newSecretsScope(t, true, existingSecret("config-v1", "hash-1"))
 
-	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2")
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2", "")
 	require.NoError(t, err)
 
 	secret := readSecret(t, r, scope)
@@ -152,8 +152,44 @@ func TestWriteBootstrapData_SkipsRewriteWhenHashAlreadyMatches(t *testing.T) {
 
 	before := readSecret(t, r, scope).ResourceVersion
 
-	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2")
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, before, readSecret(t, r, scope).ResourceVersion)
+}
+
+// The installer image the configuration installs is recorded next to the data, so an
+// infrastructure provider can tell that re-imaging a pool member is due without parsing it.
+func TestWriteBootstrapData_RecordsTheInstallerImage(t *testing.T) {
+	t.Parallel()
+
+	const image = "factory.talos.dev/metal-installer/abc:v1.14.4"
+
+	r, scope := newSecretsScope(t, false, nil)
+
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v1"), "hash-1", image)
+	require.NoError(t, err)
+
+	assert.Equal(t, image, readSecret(t, r, scope).Annotations[bootstrapv1beta1.InstallerImageAnnotation])
+}
+
+func TestWriteBootstrapData_RewriteUpdatesTheInstallerImage(t *testing.T) {
+	t.Parallel()
+
+	existing := existingSecret("config-v1", "hash-1")
+	existing.Annotations[bootstrapv1beta1.InstallerImageAnnotation] = "factory.talos.dev/metal-installer/abc:v1.14.3"
+
+	r, scope := newSecretsScope(t, true, existing)
+
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v2"), "hash-2", "factory.talos.dev/metal-installer/abc:v1.14.4")
+	require.NoError(t, err)
+
+	assert.Equal(t, "factory.talos.dev/metal-installer/abc:v1.14.4",
+		readSecret(t, r, scope).Annotations[bootstrapv1beta1.InstallerImageAnnotation])
+
+	// A configuration that no longer names an image must not keep advertising the old one.
+	_, err = r.writeBootstrapData(context.Background(), scope, []byte("config-v3"), "hash-3", "")
+	require.NoError(t, err)
+
+	assert.NotContains(t, readSecret(t, r, scope).Annotations, bootstrapv1beta1.InstallerImageAnnotation)
 }

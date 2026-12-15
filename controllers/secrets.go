@@ -202,8 +202,8 @@ func (r *TalosConfigReconciler) rewritesBootstrapData(scope *TalosConfigScope) b
 //
 // configHash is recorded on the secret so the in-place update extension, and the MachinePool
 // update loop, can distinguish a regenerated secret from one that still holds the pre-update
-// configuration.
-func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *TalosConfigScope, data []byte, configHash string) (string, error) {
+// configuration. installerImage, when not empty, is recorded as InstallerImageAnnotation.
+func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *TalosConfigScope, data []byte, configHash, installerImage string) (string, error) {
 	ownerName := scope.ConfigOwner.GetName()
 	dataSecretName := ownerName + "-bootstrap-data"
 
@@ -229,6 +229,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 		}
 
 		patched.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation] = configHash
+		setInstallerImageAnnotation(patched.Annotations, installerImage)
 		patched.Data = map[string][]byte{
 			"value": data,
 		}
@@ -240,6 +241,11 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 		return dataSecretName, err
 	}
 
+	annotations := map[string]string{
+		bootstrapv1beta1.InPlaceConfigHashAnnotation: configHash,
+	}
+	setInstallerImageAnnotation(annotations, installerImage)
+
 	certSecret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: scope.Config.Namespace,
@@ -247,9 +253,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 			Labels: map[string]string{
 				capiv1.ClusterNameLabel: scope.Cluster.Name,
 			},
-			Annotations: map[string]string{
-				bootstrapv1beta1.InPlaceConfigHashAnnotation: configHash,
-			},
+			Annotations: annotations,
 			OwnerReferences: []metav1.OwnerReference{
 				*metav1.NewControllerRef(scope.Config, bootstrapv1beta1.GroupVersion.WithKind("TalosConfig")),
 			},
@@ -339,4 +343,16 @@ func (r *TalosConfigReconciler) reconcileClientConfig(ctx context.Context, log l
 	}
 
 	return err
+}
+
+// setInstallerImageAnnotation records installerImage in annotations, or removes a stale record
+// when the configuration names no resolved image any more.
+func setInstallerImageAnnotation(annotations map[string]string, installerImage string) {
+	if installerImage == "" {
+		delete(annotations, bootstrapv1beta1.InstallerImageAnnotation)
+
+		return
+	}
+
+	annotations[bootstrapv1beta1.InstallerImageAnnotation] = installerImage
 }

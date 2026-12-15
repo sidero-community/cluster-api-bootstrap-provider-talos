@@ -31,6 +31,14 @@ const InPlaceConfigHashAnnotation = "bootstrap.cluster.x-k8s.io/in-place-config-
 // instead of re-applying to the whole pool on every reconcile.
 const AppliedConfigHashAnnotation = "bootstrap.cluster.x-k8s.io/applied-config-hash"
 
+// InstallerImageAnnotation is set by CABPT on the bootstrap data secret when the configuration
+// installs an installer image it resolved from spec.imageFactory, and records that image.
+//
+// A MachinePool member cannot be upgraded to another Talos version by applying a configuration,
+// so the infrastructure provider has to re-image it; this tells it which image a member created
+// from the secret installed without parsing the data. It is absent when no image was resolved.
+const InstallerImageAnnotation = "bootstrap.cluster.x-k8s.io/installer-image"
+
 // IsInPlaceUpdate reports whether an object is being written as part of a Cluster API
 // in-place update, i.e. whether it carries clusterv1.UpdateInProgressAnnotation.
 //
