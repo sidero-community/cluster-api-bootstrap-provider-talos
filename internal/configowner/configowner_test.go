@@ -78,7 +78,34 @@ func TestGetConfigOwnerReturnsTheOwningMachinePool(t *testing.T) {
 
 	assert.True(t, owner.IsMachinePool())
 	assert.Equal(t, "test", owner.ClusterName())
-	assert.Nil(t, owner.DataSecretName(), "a MachinePool carries no bootstrap data secret name")
+	assert.Nil(t, owner.DataSecretName(), "Cluster API has not recorded the pool's bootstrap data secret yet")
+}
+
+// Cluster API records a pool's bootstrap data secret on its machine template, not on the spec a
+// Machine keeps it in. Reading the Machine path would make a pool config's status unrecoverable
+// after a move or a restore that drops status.
+func TestConfigOwnerDataSecretNameOfAMachinePool(t *testing.T) {
+	t.Parallel()
+
+	pool := &capiv1.MachinePool{
+		ObjectMeta: metav1.ObjectMeta{Name: "pool-1", Namespace: "default"},
+		Spec: capiv1.MachinePoolSpec{
+			ClusterName: "test",
+			Template: capiv1.MachineTemplateSpec{
+				Spec: capiv1.MachineSpec{
+					ClusterName: "test",
+					Bootstrap:   capiv1.Bootstrap{DataSecretName: ptrTo("pool-1-bootstrap-data")},
+				},
+			},
+		},
+	}
+
+	owner, err := configowner.GetConfigOwner(context.Background(), fakeClient(t, pool), owned("MachinePool", "pool-1"))
+	require.NoError(t, err)
+	require.NotNil(t, owner)
+
+	require.NotNil(t, owner.DataSecretName())
+	assert.Equal(t, "pool-1-bootstrap-data", *owner.DataSecretName())
 }
 
 func TestGetConfigOwnerIgnoresOtherOwners(t *testing.T) {

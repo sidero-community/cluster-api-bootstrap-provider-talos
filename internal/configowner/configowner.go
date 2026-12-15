@@ -91,9 +91,16 @@ func (co ConfigOwner) ClusterName() string {
 	return clusterName
 }
 
-// DataSecretName extracts spec.bootstrap.dataSecretName from the config owner.
+// DataSecretName extracts the bootstrap data secret name Cluster API recorded on the config
+// owner: spec.bootstrap.dataSecretName for a Machine, and the same field of the machine template,
+// spec.template.spec.bootstrap.dataSecretName, for a MachinePool.
 func (co ConfigOwner) DataSecretName() *string {
-	dataSecretName, exist, err := unstructured.NestedString(co.Object, "spec", "bootstrap", "dataSecretName")
+	fields := []string{"spec", "bootstrap", "dataSecretName"}
+	if co.IsMachinePool() {
+		fields = []string{"spec", "template", "spec", "bootstrap", "dataSecretName"}
+	}
+
+	dataSecretName, exist, err := unstructured.NestedString(co.Object, fields...)
 	if err != nil || !exist {
 		return nil
 	}
