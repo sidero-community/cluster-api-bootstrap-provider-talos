@@ -253,9 +253,20 @@ func (r *TalosConfigReconciler) applyToPoolMachines(
 			continue
 		}
 
+		// The secret is shared by the whole pool, so it keeps the provider ID placeholder; each
+		// member gets the configuration its infrastructure provider delivered when it booted.
+		memberData, err := inplace.WithProviderID(data, machine)
+		if err != nil {
+			// The infrastructure provider has not reported the member's provider ID yet. As with a
+			// missing address, a later pass picks it up.
+			log.Info("machine pool member has no provider ID yet", "machine", machine.Name)
+
+			continue
+		}
+
 		log.Info("applying machine configuration to machine pool member", "machine", machine.Name)
 
-		if err := r.applyToPoolMachine(ctx, clusterKey, machine, endpoints, data, appliedHash); err != nil {
+		if err := r.applyToPoolMachine(ctx, clusterKey, machine, endpoints, memberData, appliedHash); err != nil {
 			return converged, fmt.Errorf("failed updating machine pool member %s: %w", machine.Name, err)
 		}
 

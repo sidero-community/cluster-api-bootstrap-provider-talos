@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -174,6 +175,12 @@ type fixtureOptions struct {
 	// never be touched.
 	otherMachines map[string]string
 
+	// providerIDs sets spec.providerID on pool Machines, keyed by machine name.
+	providerIDs map[string]string
+
+	// strategicPatches are set on the TalosConfig before it is first reconciled.
+	strategicPatches []string
+
 	enabled bool
 }
 
@@ -244,16 +251,22 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 				UID:        "owner-uid",
 			}},
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.11"},
+		Spec: bootstrapv1beta1.TalosConfigSpec{
+			GenerateType:     "worker",
+			TalosVersion:     "v1.11",
+			StrategicPatches: opts.strategicPatches,
+		},
 	})
 
 	for name, address := range opts.poolMachines {
-		objects = append(objects, poolMachine(name, address, map[string]string{
+		machine := poolMachine(name, address, map[string]string{
 			// Exactly the labels the Cluster API machinepool controller stamps on a pool Machine,
 			// see internal/controllers/machinepool/machinepool_controller_phases.go.
 			capiv1.MachinePoolNameLabel: testPoolName,
 			capiv1.ClusterNameLabel:     testClusterName,
-		}))
+		})
+		machine.Spec.ProviderID = opts.providerIDs[name]
+		objects = append(objects, machine)
 	}
 
 	for name, address := range opts.otherMachines {
@@ -489,6 +502,64 @@ func TestMachinePoolInPlace_AppliesToEachMemberOnceSequentially(t *testing.T) {
 	f.patchSpec(t)
 	f.reconcile(t)
 	assert.Len(t, f.nodes.applied, 6)
+}
+
+// providerIDPatch puts the literal an infrastructure provider replaces on delivery where the
+// kubelet's provider ID belongs, as the Cluster API Provider Tinkerbell templates do.
+const providerIDPatch = `machine:
+  kubelet:
+    extraArgs:
+      provider-id: PROVIDER_ID
+`
+
+// The pool's secret is shared, so it keeps the PROVIDER_ID literal; each member must be handed
+// the configuration with its own provider ID, as its infrastructure provider did when it booted.
+// A member whose provider ID is not known yet is left for a later pass.
+func TestMachinePoolInPlace_SubstitutesEachMembersProviderID(t *testing.T) {
+	enableMachinePools(t)
+
+	f := newFixture(t, fixtureOptions{
+		ownerKind: "MachinePool",
+		poolMachines: map[string]string{
+			"pool-1-a": "10.0.0.1",
+			"pool-1-b": "10.0.0.2",
+			"pool-1-c": "10.0.0.3",
+		},
+		providerIDs: map[string]string{
+			"pool-1-a": "tinkerbell://hw/node-a",
+			"pool-1-b": "tinkerbell://hw/node-b",
+		},
+		strategicPatches: []string{providerIDPatch},
+		enabled:          true,
+	})
+
+	f.provision(t)
+
+	secret := string(f.secret(t).Data["value"])
+	require.Contains(t, secret, "PROVIDER_ID", "the shared secret keeps the placeholder")
+
+	result := f.reconcile(t)
+
+	require.Len(t, f.nodes.applied, 2)
+	assert.Equal(t, []string{"10.0.0.1", "10.0.0.2"}, f.nodes.endpoints())
+
+	for i, want := range []string{"tinkerbell://hw/node-a", "tinkerbell://hw/node-b"} {
+		data := f.nodes.applied[i].data
+		assert.NotContains(t, data, "PROVIDER_ID")
+		assert.Contains(t, data, want)
+		assert.Equal(t, strings.ReplaceAll(secret, "PROVIDER_ID", want), data,
+			"nothing but the placeholder differs from the secret")
+	}
+
+	assert.Empty(t, f.machine(t, "pool-1-c").Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation],
+		"a member without a provider ID must not be recorded as converged")
+	assert.NotZero(t, result.RequeueAfter, "the pool has not converged yet")
+
+	condition := f.poolCondition(t)
+	if assert.NotNil(t, condition) {
+		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateInProgressReason, condition.Reason)
+		assert.Contains(t, condition.Message, "2 of 3")
+	}
 }
 
 // (c) The pool is walked strictly in order and stops at the first failure, so a bad

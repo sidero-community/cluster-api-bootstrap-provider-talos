@@ -171,8 +171,11 @@ ready, each reconcile:
    reference and every future instance stay valid;
 3. lists the pool's Machines — the ones Cluster API labels
    `cluster.x-k8s.io/pool-name=<pool>` and `cluster.x-k8s.io/cluster-name=<cluster>` — and, for
-   each that is not already recorded as running the current configuration, applies exactly the
-   bytes in the Secret with `ApplyConfiguration` in `AUTO` mode;
+   each that is not already recorded as running the current configuration, applies the bytes in
+   the Secret with `ApplyConfiguration` in `AUTO` mode. The only change made to them is the
+   `PROVIDER_ID` placeholder, replaced with the member's `spec.providerID` as the infrastructure
+   provider did when the member booted; a member whose provider ID is not known yet waits for a
+   later pass;
 4. records the applied hash on the Machine as
    `bootstrap.cluster.x-k8s.io/applied-config-hash`, so a requeue skips the members that have
    already converged;

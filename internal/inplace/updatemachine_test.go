@@ -463,7 +463,7 @@ func TestWithProviderIDLeavesDataWithoutThePlaceholderAlone(t *testing.T) {
 
 	data := []byte(machineConfigWithImage("ghcr.io/siderolabs/installer:v1.13.0"))
 
-	got, err := withProviderID(data, &clusterv1.Machine{})
+	got, err := WithProviderID(data, &clusterv1.Machine{})
 	require.NoError(t, err)
 	assert.Equal(t, data, got)
 }
