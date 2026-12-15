@@ -9,7 +9,7 @@ NAME := cluster-api-talos-controller
 ARTIFACTS := _out
 TEST_RUN ?= ./...
 
-TOOLS ?= ghcr.io/siderolabs/tools:v1.14.0
+TOOLS ?= ghcr.io/siderolabs/tools:v1.15.0
 PKGS ?= v1.14.0
 TALOS_VERSION ?= v1.14.0
 K8S_VERSION ?= 1.37.0
