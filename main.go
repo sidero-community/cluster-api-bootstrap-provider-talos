@@ -123,7 +123,7 @@ func InitFlags(fs *pflag.FlagSet) {
 		"Comma-separated list of the CRD migration phases to skip. The manager rewrites the objects of its own "+
 			"CRDs that are still stored in an older API version (StorageVersionMigration) and removes managed "+
 			"fields entries of API versions that are no longer served (CleanupManagedFields); clusterctl stopped "+
-			"doing both with Cluster API v1.13. Skip a phase only when something else takes care of it.")
+			"doing the former with Cluster API v1.13. Skip a phase only when something else takes care of it.")
 
 	flags.AddManagerOptions(fs, &managerOptions)
 
