@@ -15,8 +15,11 @@ type TalosConfigTemplateSpec struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:path=talosconfigtemplates,scope=Namespaced,categories=cluster-api
+// +kubebuilder:unservedversion
 
 // TalosConfigTemplate is the Schema for the talosconfigtemplates API
+//
+// The version is no longer served; see TalosConfig.
 type TalosConfigTemplate struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

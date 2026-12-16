@@ -19,7 +19,12 @@ spec:
   - name: v1alpha3
     schema:
       openAPIV3Schema:
-        description: TalosConfig is the Schema for the talosconfigs API
+        description: |-
+          TalosConfig is the Schema for the talosconfigs API
+
+          The version is no longer served. It stays in the CRD, with its conversion, for the objects of
+          a cluster that was never migrated off it; the provider rewrites those to the storage version
+          when it starts (controllers/crdmigration).
         properties:
           apiVersion:
             description: |-
@@ -221,7 +226,7 @@ spec:
                 type: object
             type: object
         type: object
-    served: true
+    served: false
     storage: false
     subresources:
       status: {}

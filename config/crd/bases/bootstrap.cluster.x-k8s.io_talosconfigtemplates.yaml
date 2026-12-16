@@ -19,8 +19,10 @@ spec:
   - name: v1alpha3
     schema:
       openAPIV3Schema:
-        description: TalosConfigTemplate is the Schema for the talosconfigtemplates
-          API
+        description: |-
+          TalosConfigTemplate is the Schema for the talosconfigtemplates API
+
+          The version is no longer served; see TalosConfig.
         properties:
           apiVersion:
             description: |-
@@ -95,7 +97,7 @@ spec:
             - template
             type: object
         type: object
-    served: true
+    served: false
     storage: false
   - additionalPrinterColumns:
     - description: Name of the ClusterClass owning this template

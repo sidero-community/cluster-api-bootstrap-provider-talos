@@ -185,12 +185,33 @@ func setStorageVersion(crd *apiextensionsv1.CustomResourceDefinition, version st
 	}
 }
 
+// setServed says whether crd serves version.
+func setServed(crd *apiextensionsv1.CustomResourceDefinition, version string, served bool) {
+	for i := range crd.Spec.Versions {
+		if crd.Spec.Versions[i].Name == version {
+			crd.Spec.Versions[i].Served = served
+		}
+	}
+}
+
+// managedIn lists the API versions the field managers of obj wrote it in.
+func managedIn(obj client.Object) []string {
+	var versions []string
+
+	for _, entry := range obj.GetManagedFields() {
+		versions = append(versions, entry.APIVersion)
+	}
+
+	return versions
+}
+
 // TestMigratorRewritesObjectsStoredInAnOldVersion runs the migrator the way an upgrade meets it:
-// against an API server that holds objects written while v1beta1 was the storage version, with
-// the provider's conversion and admission webhooks behind the CRDs. The migrator reads every
-// stored object in the new storage version and writes it back, so both have to let it through:
-// one object that either refuses stops the migration of its whole kind. It needs envtest's
-// binaries (KUBEBUILDER_ASSETS), and is skipped without them.
+// against an API server that holds objects written while v1beta1 was the storage version and
+// v1alpha3 was served, with the provider's conversion and admission webhooks behind the CRDs. The
+// migrator reads every stored object in the new storage version and writes it back, so both have
+// to let it through: one object that either refuses stops the migration of its whole kind. It also
+// takes the field managers that wrote in v1alpha3 off the objects, now that the version is not
+// served. It needs envtest's binaries (KUBEBUILDER_ASSETS), and is skipped without them.
 func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		t.Skip("set KUBEBUILDER_ASSETS to run the CRD migrator against an API server")
@@ -205,9 +226,11 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
 	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
+	// The CRDs as the release before had them.
 	crds := providerCRDs(t)
 	for _, crd := range crds {
 		setStorageVersion(crd, "v1beta1")
+		setServed(crd, "v1alpha3", true)
 	}
 
 	env := &envtest.Environment{
@@ -280,6 +303,7 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 		Spec:       bootstrapv1alpha3.TalosConfigSpec{GenerateType: "controlplane", TalosVersion: "v1.14"},
 	}
 	require.NoError(t, c.Create(ctx, oldest))
+	require.Contains(t, managedIn(oldest), bootstrapv1alpha3.GroupVersion.String(), "the config is meant to be one a client wrote in v1alpha3")
 
 	template := &bootstrapv1beta1.TalosConfigTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "from-v1beta1", Namespace: metav1.NamespaceDefault},
@@ -316,14 +340,15 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	require.NoError(t, c.List(ctx, templates))
 	require.Len(t, templates.Items, 2)
 
-	// What an upgrade of the provider does: v1beta2 becomes the storage version, and the CRDs
-	// record that objects of both versions may be stored.
+	// What an upgrade of the provider does: v1beta2 becomes the storage version, v1alpha3 is no
+	// longer served, and the CRDs record that objects of both versions may be stored.
 	crd := &apiextensionsv1.CustomResourceDefinition{}
 
 	for _, generated := range crds {
 		require.NoError(t, c.Get(ctx, client.ObjectKey{Name: generated.Name}, crd))
 		require.Equal(t, apiextensionsv1.WebhookConverter, crd.Spec.Conversion.Strategy, "the versions are meant to convert through the provider")
 		setStorageVersion(crd, "v1beta2")
+		setServed(crd, "v1alpha3", false)
 		require.NoError(t, c.Update(ctx, crd))
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
 			require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: generated.Name}, crd))
@@ -380,4 +405,23 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(config), migrated))
 	assert.Equal(t, "from-v1beta1-bootstrap-data", migrated.Status.DataSecretName)
 	assert.True(t, migrated.Spec.RestrictJoin)
+
+	// Nobody is left on the objects who wrote in the version that is not served any more. A
+	// server-side apply has to convert an object into the version of each field manager it finds,
+	// and one that wrote in v1alpha3 would have every field v1alpha3 lacks put back from the
+	// annotation the conversion keeps them in.
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		list := &bootstrapv1beta2.TalosConfigList{}
+		require.NoError(collect, c.List(ctx, list))
+
+		for i := range list.Items {
+			assert.NotContains(collect, managedIn(&list.Items[i]), bootstrapv1alpha3.GroupVersion.String(), list.Items[i].Name)
+			assert.NotEmpty(collect, list.Items[i].ManagedFields, list.Items[i].Name)
+		}
+	}, time.Minute, 500*time.Millisecond)
+
+	fromOldest := &bootstrapv1beta2.TalosConfig{}
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(oldest), fromOldest))
+	assert.Equal(t, "controlplane", fromOldest.Spec.GenerateType)
+	assert.Equal(t, "v1.14", fromOldest.Spec.TalosVersion)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -96,8 +97,9 @@ func servedVersions(t *testing.T) client.Client {
 	return c
 }
 
-// One object, three names for it: whichever version it is written in, it is stored as v1beta2 and
-// reads the same in all of them.
+// One object, two names for it: whichever served version it is written in, it is stored as v1beta2
+// and reads the same in both. v1alpha3 is in the CRD for what may still be stored in it, and is
+// not a name any more.
 func TestEveryServedVersionReadsWhatAnotherWrote(t *testing.T) {
 	c := servedVersions(t)
 	ctx := t.Context()
@@ -148,11 +150,6 @@ func TestEveryServedVersionReadsWhatAnotherWrote(t *testing.T) {
 		require.Equal(t, "from-v1beta1-bootstrap-data", read.Status.DataSecretName)
 		require.Equal(t, new(true), read.Status.Initialization.DataSecretCreated)
 		require.Len(t, read.Status.Conditions, 1)
-
-		oldest := &bootstrapv1alpha3.TalosConfig{}
-		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), oldest))
-		require.Equal(t, "worker", oldest.Spec.GenerateType)
-		require.True(t, oldest.Status.Ready)
 	})
 
 	t.Run("written as v1beta2", func(t *testing.T) {
@@ -171,56 +168,40 @@ func TestEveryServedVersionReadsWhatAnotherWrote(t *testing.T) {
 		require.NotContains(t, read.Annotations, "cluster.x-k8s.io/conversion-data")
 	})
 
-	t.Run("written as v1alpha3", func(t *testing.T) {
+	// The API server neither takes nor gives an object in the version that is not served.
+	t.Run("v1alpha3 is not served", func(t *testing.T) {
 		written := &bootstrapv1alpha3.TalosConfig{
 			ObjectMeta: metav1.ObjectMeta{Name: "from-v1alpha3", Namespace: metav1.NamespaceDefault},
 			Spec:       bootstrapv1alpha3.TalosConfigSpec{GenerateType: "controlplane", TalosVersion: "v1.14"},
 		}
-		require.NoError(t, c.Create(ctx, written))
+		err := c.Create(ctx, written)
+		require.Error(t, err)
+		require.True(t, meta.IsNoMatchError(err), "want the version refused as unknown, got: %v", err)
 
-		middle := &bootstrapv1beta1.TalosConfig{}
-		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), middle))
-		require.Equal(t, "controlplane", middle.Spec.GenerateType)
-		require.Equal(t, "v1.14", middle.Spec.TalosVersion)
+		err = c.Get(ctx, client.ObjectKey{Namespace: metav1.NamespaceDefault, Name: "from-v1beta2"}, &bootstrapv1alpha3.TalosConfig{})
+		require.Error(t, err)
+		require.True(t, meta.IsNoMatchError(err), "want the version refused as unknown, got: %v", err)
 
-		hub := &bootstrapv1beta2.TalosConfig{}
-		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), hub))
-		require.Equal(t, "controlplane", hub.Spec.GenerateType)
-		require.Equal(t, "v1.14", hub.Spec.TalosVersion)
-	})
+		for _, name := range []string{"talosconfigs.bootstrap.cluster.x-k8s.io", "talosconfigtemplates.bootstrap.cluster.x-k8s.io"} {
+			require.NoError(t, c.Get(ctx, client.ObjectKey{Name: name}, crd))
 
-	// The oldest version has no place for much of the spec. A client that reads a config in it and
-	// writes it back must not lose the rest -- and could not: the spec is immutable, so a round
-	// trip that dropped a field would be refused as a change of the spec.
-	t.Run("a write through v1alpha3 keeps what only newer versions hold", func(t *testing.T) {
-		written := &bootstrapv1beta2.TalosConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "kept-through-v1alpha3", Namespace: metav1.NamespaceDefault},
-			Spec:       spec,
+			served := map[string]bool{}
+			for _, version := range crd.Spec.Versions {
+				served[version.Name] = version.Served
+			}
+
+			require.Equal(t, map[string]bool{"v1alpha3": false, "v1beta1": true, "v1beta2": true}, served, name)
 		}
-		require.NoError(t, c.Create(ctx, written))
-
-		oldest := &bootstrapv1alpha3.TalosConfig{}
-		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), oldest))
-
-		oldest.Labels = map[string]string{"example.com/pool": "workers"}
-		require.NoError(t, c.Update(ctx, oldest))
-
-		hub := &bootstrapv1beta2.TalosConfig{}
-		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), hub))
-		require.Equal(t, spec, hub.Spec)
-		require.Equal(t, "workers", hub.Labels["example.com/pool"])
 	})
 
-	t.Run("a list holds all of them in any version", func(t *testing.T) {
-		for _, list := range []client.ObjectList{
-			&bootstrapv1alpha3.TalosConfigList{}, &bootstrapv1beta1.TalosConfigList{}, &bootstrapv1beta2.TalosConfigList{},
-		} {
+	t.Run("a list holds all of them in either version", func(t *testing.T) {
+		for _, list := range []client.ObjectList{&bootstrapv1beta1.TalosConfigList{}, &bootstrapv1beta2.TalosConfigList{}} {
 			require.NoError(t, c.List(ctx, list, client.InNamespace(metav1.NamespaceDefault)))
 		}
 
 		list := &bootstrapv1beta1.TalosConfigList{}
 		require.NoError(t, c.List(ctx, list, client.InNamespace(metav1.NamespaceDefault)))
-		require.Len(t, list.Items, 4)
+		require.Len(t, list.Items, 2)
 	})
 
 	t.Run("the stored version is v1beta2", func(t *testing.T) {

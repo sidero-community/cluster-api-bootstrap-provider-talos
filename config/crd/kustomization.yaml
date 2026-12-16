@@ -3,11 +3,9 @@
 # It should be run by config/default
 # Which API versions implement which Cluster API contract. v1beta1 and v1beta2 both implement the
 # v1beta2 contract; Cluster API works with the newest one named, v1beta2, and still has to be able
-# to place an object it finds at v1beta1.
+# to place an object it finds at v1beta1. The older contracts were implemented by v1alpha3, which
+# is no longer served, so they are not named any more.
 commonLabels:
-  cluster.x-k8s.io/v1alpha3: v1alpha3
-  cluster.x-k8s.io/v1alpha4: v1alpha3
-  cluster.x-k8s.io/v1beta1: v1alpha3
   cluster.x-k8s.io/v1beta2: v1beta1_v1beta2
 
 resources:

@@ -67,17 +67,26 @@ This provider's versions are compatible with the following versions of Cluster A
 | CABPT (v0.11.x) |                 |                 |                | ✓                |
 | CABPT (v0.12.x) |                 |                 |                | ✓                |
 
-The provider serves its two kinds, `TalosConfig` and `TalosConfigTemplate`, in three API versions:
+The provider serves its two kinds, `TalosConfig` and `TalosConfigTemplate`, in two API versions:
 
 | API version | Cluster API contract | Notes |
 | ----------- | -------------------- | ----- |
 | `bootstrap.cluster.x-k8s.io/v1beta2` | v1beta2 | The version objects are stored in, and the one Cluster API works with. Use it for new manifests. |
 | `bootstrap.cluster.x-k8s.io/v1beta1` | v1beta2 | Same fields as `v1beta2`; existing manifests keep working unchanged. |
-| `bootstrap.cluster.x-k8s.io/v1alpha3` | v1beta1 | The upstream shape, converted on the way in and out; fields it does not have are kept in an annotation. |
+| `bootstrap.cluster.x-k8s.io/v1alpha3` | | Not served from v0.13 on. The API server refuses a manifest that names it. |
 
 An upgrade to a release that has `v1beta2` needs no change to existing objects: the provider
 rewrites what is stored in an older version on its own (see [Operation](#operation)), and
-validation applies to all three versions.
+validation applies to both served versions.
+
+`v1alpha3`, the upstream shape, is no longer served from v0.13 on. Before upgrading, change every
+manifest, template and ClusterClass reference that still names
+`bootstrap.cluster.x-k8s.io/v1alpha3` to `v1beta1`, which v0.12 serves as well, or to `v1beta2`
+after the upgrade. Objects that exist need nothing: they are stored in a newer version
+already, whichever version they were written in. The version stays in the CRD, unserved, with its
+conversion, and the provider takes the field managers that wrote in it off the objects when it
+starts. That is what makes server-side apply behave again: while such a field manager was on an
+object, an apply could not take away a field that `v1alpha3` does not have.
 
 This provider's versions are able to install and manage the following versions of Kubernetes:
 
@@ -113,7 +122,7 @@ CABPT is not used directly, but rather via CACPPT (`TalosControlPlane`) for cont
 In either case, CABPT settings are passed via `TalosConfigTemplate` resource:
 
 ```yaml
-apiVersion: controlplane.cluster.x-k8s.io/v1alpha3
+apiVersion: controlplane.cluster.x-k8s.io/v1beta2
 kind: TalosControlPlane
 metadata:
   name: mycluster-cp

@@ -100,8 +100,13 @@ type TalosConfigV1Beta2Status struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:path=talosconfigs,scope=Namespaced,categories=cluster-api
 // +kubebuilder:subresource:status
+// +kubebuilder:unservedversion
 
 // TalosConfig is the Schema for the talosconfigs API
+//
+// The version is no longer served. It stays in the CRD, with its conversion, for the objects of
+// a cluster that was never migrated off it; the provider rewrites those to the storage version
+// when it starts (controllers/crdmigration).
 type TalosConfig struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
