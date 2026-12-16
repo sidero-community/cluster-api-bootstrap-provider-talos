@@ -21,7 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
-	"sigs.k8s.io/cluster-api/feature"
+	"sigs.k8s.io/cluster-api/pkg/features"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -158,9 +158,9 @@ func (r *recordingNode) APIServer(context.Context) (inplace.APIServerState, erro
 func enableMachinePools(t *testing.T) {
 	t.Helper()
 
-	require.NoError(t, feature.MutableGates.Set("MachinePool=true"))
+	require.NoError(t, features.MutableGates.Set("MachinePool=true"))
 	t.Cleanup(func() {
-		require.NoError(t, feature.MutableGates.Set("MachinePool=false"))
+		require.NoError(t, features.MutableGates.Set("MachinePool=false"))
 	})
 }
 

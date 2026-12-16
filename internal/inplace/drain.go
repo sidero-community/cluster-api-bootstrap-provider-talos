@@ -18,8 +18,9 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/retry"
 	kubedrain "k8s.io/kubectl/pkg/drain"
-	"sigs.k8s.io/cluster-api/controllers/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/workload"
 )
 
 // cordonedAnnotation marks a Node that the in-place upgrade cordoned, so that only that cordon
@@ -71,7 +72,7 @@ func NewNodeDrainer(c client.Client) NodeDrainer {
 }
 
 func (d *workloadDrainer) clientset(ctx context.Context, cluster types.NamespacedName) (kubernetes.Interface, error) {
-	cfg, err := remote.RESTConfig(ctx, "cluster-api-bootstrap-provider-talos", d.client, cluster)
+	cfg, err := workload.RESTConfig(ctx, d.client, cluster)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the workload cluster kubeconfig: %w", err)
 	}

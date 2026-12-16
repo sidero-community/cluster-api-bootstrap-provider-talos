@@ -17,7 +17,7 @@ import (
 
 	runtimecatalog "sigs.k8s.io/cluster-api/api/runtime/catalog"
 	runtimehooksv1 "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1"
-	runtimeserver "sigs.k8s.io/cluster-api/exp/runtime/server"
+	runtimeserver "sigs.k8s.io/cluster-api/utils/runtimesdk/server"
 )
 
 // runtimeRawExtension aliases the wire type used for provider-specific objects in hook
