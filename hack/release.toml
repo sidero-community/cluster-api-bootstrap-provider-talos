@@ -6,62 +6,37 @@ github_repo = "sidero-community/cluster-api-bootstrap-provider-talos"
 match_deps = "^github.com/(siderolabs/[a-zA-Z0-9-]+)$"
 
 # previous release
-previous = "v0.11.1"
+previous = "v0.12.0"
 
 pre_release = false
 
 [notes]
 
-[notes.a-reset-on-delete]
-    title = "Resetting a worker when its Machine is deleted"
+[notes.a-cluster-api]
+    title = "Cluster API v1.15"
     description = """\
-A TalosConfig can now set `spec.resetOnDelete`. When a worker Machine is deleted, the provider
-holds it with a pre-terminate hook, and once Cluster API has drained the node it resets the node
-over the Talos API: the STATE and EPHEMERAL partitions are wiped and the node shuts down. The
-installed image and the META partition stay, so the disk boots Talos with no configuration and
-takes the configuration of whichever Machine gets the hardware next.
+The provider is built against Cluster API v1.15.0, controller-runtime v0.25 and the Kubernetes
+v1.37 libraries.
 
-The Machine carries `infrastructure.cluster.x-k8s.io/installed-image` while it lives and
-`infrastructure.cluster.x-k8s.io/reusable-image` once its node was reset and went away. Cluster
-API Provider Tinkerbell v0.13 reads both (`reuseInstalledImage`) and powers such hardware on
-instead of installing it again.
+The in-place update extension reports a failed update the way Cluster API v1.15 asks for it. A
+configuration the node refuses and a Talos upgrade that fails are answered with
+`updateStatus: Failed`: the Machine's `Updating` condition shows `InPlaceUpdateFailed` with the
+step that failed, and the update is tried again after one minute for a configuration and after
+five for an upgrade, which then starts over. Status `Failure` is kept for a call the extension
+could not serve, such as an object it could not read, which Cluster API now reports as an
+internal error and retries with exponential backoff. A Cluster API before v1.15 ignores
+`updateStatus` and shows a failed update as one still in progress, with the same message.
 
-The field needs `spec.imageFactory`, which is how the provider knows the image on the disk.
-Control plane Machines and MachinePools are ignored. A node that is unreachable for five
-minutes, runs another Talos version than the one pinned, or does not shut down is released
-without `reusable-image`, and its hardware is installed in full next time. The field is absorbed
-in place.
+`CanUpdateMachine` and `CanUpdateMachineSet` answer as before. They set neither
+`affectsAvailability` nor `allowedOperations`, so an in-place update counts as affecting the
+Machine's availability and both updating in place and replacing stay allowed.
+
+Cluster API v1.15 removed the helpers the node drain and the join gate used to reach the
+workload cluster; the provider now builds that connection itself, from the same
+`<cluster>-kubeconfig` secret.
 """
 
-[notes.b-machinepools]
-    title = "MachinePools with Cluster API Provider Tinkerbell"
-    description = """\
-Cluster API Provider Tinkerbell v0.13 adds TinkerbellMachinePool, which provisions the members
-of a MachinePool from the pool's one bootstrap data secret. Three changes make that work:
-
-* The bootstrap data secret carries the resolved installer image as the annotation
-  `bootstrap.cluster.x-k8s.io/installer-image`. The provider never upgrades Talos on pool
-  members, so the infrastructure provider uses the annotation to replace members that were
-  installed from another image. The annotation is absent without `spec.imageFactory`.
-* An in-place configuration update of a pool member replaces the `PROVIDER_ID` placeholder with
-  that member's own provider ID. Before, the shared configuration was applied verbatim, and a
-  kubelet configured with `provider-id: PROVIDER_ID` got the literal placeholder. A member that
-  has no provider ID yet is skipped until it has one.
-* The owner of a TalosConfig that is a MachinePool is now asked for its bootstrap data secret
-  name where the pool keeps it, at `spec.template.spec.bootstrap.dataSecretName`.
-"""
-
-[notes.c-deprovision]
-    title = "In-place updates: TinkerbellMachine deprovision Tasks and reuseInstalledImage"
-    description = """\
-Cluster API Provider Tinkerbell v0.13 adds `spec.deprovision`, Tasks it runs on the hardware
-when a machine is deleted, and `spec.reuseInstalledImage`. It reads the first only at deletion
-and the second only when it first provisions a machine, so changing either touches nothing on a
-running machine. The in-place allowlist now covers both, and changing them no longer rolls the
-machines out.
-"""
-
-[notes.d-maintenance-mode]
+[notes.b-maintenance-mode]
     title = "Nodes in maintenance mode"
     description = """\
 A Talos node that lost its machine configuration, through a reset or a wiped STATE partition,
@@ -87,10 +62,12 @@ infrastructure provider handed to the machine had the placeholder replaced. A Ma
 shared secret keeps the placeholder, as each member has a provider ID of its own.
 """
 
-[notes.e-deps]
+[notes.c-deps]
     title = "Dependencies"
     description = """\
-No dependency updates.
+* `sigs.k8s.io/cluster-api` v1.14.3 → v1.15.0, with the new `sigs.k8s.io/cluster-api/utils` module
+* `sigs.k8s.io/controller-runtime` v0.25.2 → v0.25.3
+* `k8s.io/*` v0.37.2 → v0.37.3
 """
 
 preface = """\
