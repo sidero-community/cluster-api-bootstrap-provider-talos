@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
@@ -127,4 +128,52 @@ func TestUnpausedConfigIsReconciledAgain(t *testing.T) {
 	f.reconcile(t)
 
 	assert.Equal(t, 1, f.checks, "a config that was unpaused was not reconciled")
+}
+
+// Pausing a config by annotation is an event of a paused object. It has to reach the reconciler,
+// or the condition goes on saying that the config is not paused.
+func TestEventsOfAPausedConfigReachTheReconciler(t *testing.T) {
+	f := newReadyFixture(t)
+
+	before := f.config(t)
+	after := before.DeepCopy()
+	after.Annotations = map[string]string{capiv1.PausedAnnotation: ""}
+
+	filter := f.reconciler.eventFilter(context.Background())
+
+	assert.True(t, filter.Update(event.UpdateEvent{ObjectOld: before, ObjectNew: after}), "the update that pauses the config")
+	assert.True(t, filter.Create(event.CreateEvent{Object: after}), "a config that is paused when the controller starts")
+}
+
+// The watch filter label still decides whose config it is.
+func TestEventsOfAConfigForAnotherControllerAreDropped(t *testing.T) {
+	f := newReadyFixture(t)
+	f.reconciler.WatchFilterValue = "ours"
+
+	theirs := f.config(t)
+
+	ours := theirs.DeepCopy()
+	ours.Labels = map[string]string{capiv1.WatchLabel: "ours"}
+
+	filter := f.reconciler.eventFilter(context.Background())
+
+	assert.False(t, filter.Update(event.UpdateEvent{ObjectOld: theirs, ObjectNew: theirs}))
+	assert.True(t, filter.Update(event.UpdateEvent{ObjectOld: ours, ObjectNew: ours}))
+}
+
+// A paused config is left as it is. Only the Paused condition is written, by the check itself;
+// nothing else of the status is, not even the summary of the other conditions.
+func TestPausedConfigIsLeftAsItIs(t *testing.T) {
+	f := newReadyFixture(t)
+	f.updateCluster(t, func(cluster *capiv1.Cluster) { cluster.Spec.Paused = new(true) })
+
+	// The first pass writes the condition, the second finds it written.
+	for range 2 {
+		f.reconcile(t)
+
+		config := f.config(t)
+		require.Equal(t, metav1.ConditionTrue, f.paused(t).Status)
+		assert.Len(t, config.Status.Conditions, 1, "conditions of a paused config: %v", config.Status.Conditions)
+		assert.Zero(t, config.Status.ObservedGeneration)
+	}
 }

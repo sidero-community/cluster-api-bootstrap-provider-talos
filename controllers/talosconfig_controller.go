@@ -44,6 +44,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
@@ -114,13 +115,23 @@ type TalosConfigBundle struct {
 	BootstrapData string
 }
 
+// eventFilter is what an event of any watched object has to pass to reach the reconciler: the
+// watch filter label, and nothing else.
+//
+// Events of paused objects pass. Whether a config is paused is decided in Reconcile, which says
+// so in the Paused condition; the event that pauses a config by annotation is an event of a paused
+// object, and dropping it here would leave the condition saying that the config is not paused.
+func (r *TalosConfigReconciler) eventFilter(ctx context.Context) predicate.Funcs {
+	return predicates.ResourceHasFilterLabel(r.Scheme, ctrl.LoggerFrom(ctx), r.WatchFilterValue)
+}
+
 func (r *TalosConfigReconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, options controller.Options) error {
 	r.Scheme = mgr.GetScheme()
 
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&bootstrapv1beta2.TalosConfig{}).
 		WithOptions(options).
-		WithEventFilter(predicates.ResourceNotPausedAndHasFilterLabel(r.Scheme, ctrl.LoggerFrom(ctx), r.WatchFilterValue)).
+		WithEventFilter(r.eventFilter(ctx)).
 		Watches(
 			&capiv1.Machine{},
 			handler.EnqueueRequestsFromMapFunc(r.MachineToBootstrapMapFunc),
@@ -130,7 +141,7 @@ func (r *TalosConfigReconciler) SetupWithManager(ctx context.Context, mgr ctrl.M
 		b = b.Watches(
 			&capiv1.MachinePool{},
 			handler.EnqueueRequestsFromMapFunc(r.MachinePoolToBootstrapMapFunc),
-		).WithEventFilter(predicates.ResourceNotPausedAndHasFilterLabel(r.Scheme, ctrl.LoggerFrom(ctx), r.WatchFilterValue))
+		)
 	}
 
 	b = b.Watches(
@@ -183,8 +194,20 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
+	// leftAlone is set when the reconcile ends at the pause check: the config is paused, or the
+	// check has just written the Paused condition and the config comes back for the rest.
+	var leftAlone bool
+
 	// Always attempt to Patch the TalosConfig object and status after each reconciliation.
 	defer func() {
+		// Except where the pause check ended it. A paused config is not written to, and after
+		// the check wrote the condition the config in hand is older than the stored one: a
+		// patch computed from it would be a write for nothing, refused whenever someone else
+		// got in between.
+		if leftAlone {
+			return
+		}
+
 		// always update the readyCondition, summarizing the DataSecretAvailable condition.
 		// ClientConfigAvailable is excluded on purpose: the cluster-wide talosconfig is not needed to bootstrap
 		// a Machine, and Cluster API mirrors this condition into the Machine's BootstrapConfigReady condition.
@@ -276,6 +299,8 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		if isPaused {
 			log.Info("Reconciliation is paused for this object")
 		}
+
+		leftAlone = true
 
 		return ctrl.Result{}, err
 	}
