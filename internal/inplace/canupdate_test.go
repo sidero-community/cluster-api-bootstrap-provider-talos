@@ -257,6 +257,20 @@ func TestCanUpdateMachine_InfrastructureMachine(t *testing.T) {
 			desired: map[string]any{"vars": map[string]any{"k": "b"}},
 		},
 		{
+			name: "deprovision change is absorbed",
+			current: map[string]any{"deprovision": map[string]any{"tasks": []any{
+				map[string]any{"name": "wipe", "taskRef": map[string]any{"name": "wipe-v1"}},
+			}}},
+			desired: map[string]any{"deprovision": map[string]any{"timeoutSeconds": int64(900), "tasks": []any{
+				map[string]any{"name": "wipe", "taskRef": map[string]any{"name": "wipe-v2"}},
+			}}},
+		},
+		{
+			name:    "deprovision removal is absorbed",
+			current: map[string]any{"deprovision": map[string]any{"tasks": []any{map[string]any{"name": "wipe", "taskRef": map[string]any{"name": "wipe-v1"}}}}},
+			desired: map[string]any{},
+		},
+		{
 			name:    "removing the iso url is absorbed",
 			current: map[string]any{"bootOptions": map[string]any{"isoURL": "http://a/x.iso", "bootMode": "isoboot"}},
 			desired: map[string]any{"bootOptions": map[string]any{"bootMode": "netboot"}},

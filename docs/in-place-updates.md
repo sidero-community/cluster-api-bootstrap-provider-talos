@@ -21,7 +21,7 @@ Talos, so these changes can instead be applied to the running machine.
 | Talos OS version (installer image) | yes | Talos 1.13+: lifecycle service (pull, install, reboot), driven in the background and reported on each hook call; older nodes: the machine service `Upgrade`. On Talos 1.13+ the Node is cordoned and drained after the install and before the reboot (Talos' reboot does not drain), and uncordoned once it runs the new version; older nodes drain themselves |
 | `TalosConfig.spec.generateType` | **no** | a worker↔control plane role flip cannot be applied to a running node |
 | InfrastructureMachine spec, by default | **no** | falls back to a rolling replacement |
-| TinkerbellMachine template / affinity / ISO URL | yes | see below |
+| TinkerbellMachine template / affinity / ISO URL / deprovision Tasks | yes | see below |
 
 Anything not claimed by the extension falls back to a rolling replacement, which is the
 current behaviour. The feature can only make Cluster API do *less* work, never more.
@@ -38,6 +38,7 @@ The extension therefore absorbs these without touching the node at all:
 - `spec.templateInline`, `spec.templateRef`
 - `spec.hardwareAffinity`
 - `spec.bootOptions.isoURL`
+- `spec.deprovision`, which CAPT reads only when the machine is deleted
 
 `spec.bootOptions.bootMode` is excluded, because it changes how the machine boots.
 `spec.hardwareName` and `spec.providerID` are immutable in CAPT.

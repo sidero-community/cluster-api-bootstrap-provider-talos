@@ -84,6 +84,10 @@ var infraPolicies = map[schema.GroupKind]InfraPolicy{
 			// tasks entries without a rollout.
 			"spec.bootOptions",
 
+			// CAPT reads the deprovision Tasks only when the machine is deleted, so changing them
+			// touches nothing on a running machine.
+			"spec.deprovision",
+
 			// Deliberately excluded:
 			//   spec.hardwareName     - immutable in CAPT
 			//   spec.providerID       - immutable in CAPT
