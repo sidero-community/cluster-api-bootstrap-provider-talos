@@ -96,7 +96,7 @@ func (r *TalosConfigReconciler) reconcileResetOnDelete(ctx context.Context, log 
 	}
 
 	machine := &capiv1.Machine{}
-	if err := r.Client.Get(ctx, types.NamespacedName{Namespace: owner.GetNamespace(), Name: owner.GetName()}, machine); err != nil {
+	if err := r.Get(ctx, types.NamespacedName{Namespace: owner.GetNamespace(), Name: owner.GetName()}, machine); err != nil {
 		return ctrl.Result{}, false, fmt.Errorf("failed to get the owning Machine: %w", err)
 	}
 
@@ -148,7 +148,7 @@ func (r *TalosConfigReconciler) stampResetAnnotations(ctx context.Context, machi
 		machine.Annotations[InstalledImageAnnotation] = image
 	}
 
-	if err := r.Client.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
+	if err := r.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
 		return fmt.Errorf("failed to patch the Machine's reset annotations: %w", err)
 	}
 
@@ -264,7 +264,7 @@ func (r *TalosConfigReconciler) annotateMachine(ctx context.Context, machine *ca
 
 	machine.Annotations[key] = value
 
-	if err := r.Client.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
+	if err := r.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
 		return fmt.Errorf("failed to annotate the Machine: %w", err)
 	}
 
@@ -283,7 +283,7 @@ func (r *TalosConfigReconciler) releaseResetHook(ctx context.Context, machine *c
 		machine.Annotations[ReusableImageAnnotation] = reusable
 	}
 
-	if err := r.Client.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
+	if err := r.Patch(ctx, machine, client.MergeFrom(base)); err != nil {
 		return fmt.Errorf("failed to release the Machine's reset hook: %w", err)
 	}
 

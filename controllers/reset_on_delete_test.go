@@ -39,9 +39,11 @@ type resetNode struct {
 	resets     int
 }
 
-func (n *resetNode) Version(context.Context) (string, error)     { return n.version, n.versionErr }
-func (n *resetNode) ApplyConfig(context.Context, []byte) error   { return nil }
-func (n *resetNode) Upgrade(context.Context, string) error       { return nil }
+func (n *resetNode) Version(context.Context) (string, error)   { return n.version, n.versionErr }
+func (n *resetNode) ApplyConfig(context.Context, []byte) error { return nil }
+func (n *resetNode) Upgrade(context.Context, string, func(context.Context) error) error {
+	return nil
+}
 func (n *resetNode) LegacyUpgrade(context.Context, string) error { return nil }
 func (n *resetNode) Close() error                                { return nil }
 func (n *resetNode) APIServer(context.Context) (inplace.APIServerState, error) {
