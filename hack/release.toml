@@ -68,9 +68,16 @@ Cluster has `spec.paused` set or the object carries the `cluster.x-k8s.io/paused
 The manager migrates its own CRDs. Objects stored in an API version that is no longer the
 storage version are rewritten in the current one, and managed-fields entries of API versions
 that are gone are removed. `clusterctl` did this until Cluster API v1.13 and no longer does.
-The manager's ClusterRole gains `update` and `patch` on the provider's two
-CustomResourceDefinitions and their status for it. `--skip-crd-migration-phases` turns off
-either step.
+`--skip-crd-migration-phases` turns off either step.
+
+The manager's ClusterRole gains what that takes: `get`, `list` and `watch` on
+CustomResourceDefinitions, `update` and `patch` on the provider's two and their status, and
+`get`, `list` and `patch` on `talosconfigtemplates`.
+
+Validation looks at the spec only when a write changes it. A write that leaves the spec alone,
+a label or the rewrite above, is no longer refused over a spec that an older release admitted
+or, for a `TalosConfigTemplate`, that was never validated because templates are not validated
+when they are created.
 """
 
 [notes.b-maintenance-mode]

@@ -67,7 +67,15 @@ func (r *TalosConfig) ValidateUpdate(ctx context.Context, oldObj *TalosConfig, n
 	// through the in-place update flow; for anything else it is a silent no-op.
 	specManagedByController := topology.IsDryRunRequest(req, r) || IsInPlaceUpdate(r) || isTopologyOwned(r)
 
-	if !specManagedByController && !cmp.Equal(r.Spec, old.Spec) {
+	// A write that leaves the spec as it is has nothing to validate: the spec was admitted when it
+	// was written. Validating it again would hold the rules of this release against a config
+	// stored by an older one, and refuse every later write to it -- a label, an owner reference,
+	// the clean-up of its managed fields -- over a spec that cannot be changed anyway.
+	if cmp.Equal(r.Spec, old.Spec) {
+		return nil, nil
+	}
+
+	if !specManagedByController {
 		return nil, apierrors.NewBadRequest("TalosConfig.Spec is immutable")
 	}
 

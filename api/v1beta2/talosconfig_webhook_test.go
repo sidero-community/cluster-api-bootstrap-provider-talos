@@ -135,6 +135,29 @@ func TestValidateUpdate_UnchangedSpecIsAlwaysAdmitted(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// A config that is stored was admitted once, by the rules of the release that admitted it. A
+// write that leaves its spec alone is not the place to hold a later release's rules against it:
+// that would refuse labels, owner references and the clean-up of managed fields on a config whose
+// spec nobody may change anyway.
+func TestValidateUpdate_AnUnchangedSpecIsAdmittedEvenIfItWouldBeRefusedToday(t *testing.T) {
+	t.Parallel()
+
+	spec := bootstrapv1beta2.TalosConfigSpec{
+		GenerateType: "worker",
+		Hostname:     bootstrapv1beta2.HostnameSpec{Source: "NotARealSource"},
+	}
+
+	old := config(nil, spec)
+	_, err := old.ValidateCreate(context.Background(), old)
+	require.Error(t, err, "the spec is meant to be one that validation refuses")
+
+	updated := withLabels(config(nil, spec), map[string]string{"example.com/pool": "workers"})
+
+	_, err = updated.ValidateUpdate(updateContext(), old, updated)
+
+	require.NoError(t, err)
+}
+
 // Exempting the immutability check must not exempt the rest of validation.
 func TestValidateUpdate_StillValidatesDuringInPlaceUpdate(t *testing.T) {
 	t.Parallel()

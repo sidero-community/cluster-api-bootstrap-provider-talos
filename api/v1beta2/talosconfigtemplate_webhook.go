@@ -48,8 +48,17 @@ func (r *TalosConfigTemplate) ValidateUpdate(ctx context.Context, oldObj *TalosC
 	// longer exists. Template metadata is merely copied onto configs generated from now on, so it
 	// stays mutable, matching KubeadmConfigTemplate and the infrastructure providers.
 	//
-	// Skip the check entirely if the request is a dry-run issued by the topology controller (#257).
-	if !topology.IsDryRunRequest(req, r) && !cmp.Equal(r.Spec.Template.Spec, old.Spec.Template.Spec) {
+	// A write that leaves the template spec as it is has nothing to validate. Templates are not
+	// validated when they are created, so one whose spec would be refused can exist; refusing
+	// every write to it would not repair it, and would stop the rewrite that moves stored
+	// templates to a new API version (see controllers/crdmigration), for all templates.
+	if cmp.Equal(r.Spec.Template.Spec, old.Spec.Template.Spec) {
+		return nil, nil
+	}
+
+	// The only change admitted is the dry-run issued by the topology controller (#257), and what
+	// it tries out is validated.
+	if !topology.IsDryRunRequest(req, r) {
 		return nil, apierrors.NewBadRequest("TalosConfigTemplate spec.template.spec is immutable")
 	}
 

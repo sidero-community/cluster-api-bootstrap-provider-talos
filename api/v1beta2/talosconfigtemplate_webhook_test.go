@@ -121,3 +121,41 @@ func TestTemplateValidateUpdate_TemplateSpecChangeRejectedDuringPlainDryRun(t *t
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "spec.template.spec is immutable")
 }
+
+// A template is created without being validated, and its spec cannot be changed afterwards. One
+// whose spec would be refused today can therefore neither be repaired nor be the reason to refuse
+// a write that leaves the spec alone: a label, an owner reference, or the rewrite that moves the
+// stored object to another API version.
+func TestTemplateValidateUpdate_AnUnchangedSpecIsAdmittedWhateverItHolds(t *testing.T) {
+	t.Parallel()
+
+	refused := templateResource("v1.13")
+	refused.Spec.ImageFactory = &bootstrapv1beta2.ImageFactorySpec{Extensions: []string{"siderolabs/nvme-cli", "siderolabs/nvme-cli"}}
+
+	old := configTemplate(nil, refused)
+	_, err := old.ValidateCreate(context.Background(), old)
+	require.Error(t, err, "the spec is meant to be one that validation refuses")
+
+	updated := configTemplate(nil, refused)
+	updated.Labels = map[string]string{"example.com/pool": "workers"}
+
+	_, err = updated.ValidateUpdate(updateContext(), old, updated)
+
+	require.NoError(t, err)
+}
+
+// What the topology controller tries out under a dry-run is a new spec, and is validated.
+func TestTemplateValidateUpdate_AChangedSpecIsValidatedDuringTopologyDryRun(t *testing.T) {
+	t.Parallel()
+
+	old := configTemplate(map[string]string{clusterv1.TopologyDryRunAnnotation: ""}, templateResource("v1.13"))
+
+	refused := templateResource("v1.13")
+	refused.Spec.ImageFactory = &bootstrapv1beta2.ImageFactorySpec{Extensions: []string{"siderolabs/nvme-cli", "siderolabs/nvme-cli"}}
+	updated := configTemplate(map[string]string{clusterv1.TopologyDryRunAnnotation: ""}, refused)
+
+	_, err := updated.ValidateUpdate(dryRunContext(), old, updated)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "extensions")
+}
