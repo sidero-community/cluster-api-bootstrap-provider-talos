@@ -14,6 +14,7 @@ import (
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -46,6 +47,11 @@ type NodeClient interface {
 	// the kubelet's status of the pod running from it. A node without one, a worker, reports
 	// an empty state.
 	APIServer(ctx context.Context) (APIServerState, error)
+
+	// Reset wipes the node's configuration and data (the STATE and EPHEMERAL partitions) and
+	// shuts it down, leaving the installed image and META in place. It returns once the node
+	// has accepted the request; the wipe and the shutdown follow.
+	Reset(ctx context.Context) error
 
 	// Close releases the underlying connection.
 	Close() error
@@ -181,6 +187,23 @@ func (t *talosNodeClient) APIServer(ctx context.Context) (APIServerState, error)
 	}
 
 	return observed, nil
+}
+
+func (t *talosNodeClient) Reset(ctx context.Context) error {
+	// Not graceful: the caller resets a node Cluster API has already drained, and a worker
+	// has no etcd membership to give up. Not a reboot: a node that came back up would fetch
+	// the configuration of the machine being deleted.
+	err := t.client.ResetGeneric(ctx, &machineapi.ResetRequest{
+		SystemPartitionsToWipe: []*machineapi.ResetPartitionSpec{
+			{Label: constants.StatePartitionLabel, Wipe: true},
+			{Label: constants.EphemeralPartitionLabel, Wipe: true},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to reset the node: %w", err)
+	}
+
+	return nil
 }
 
 func (t *talosNodeClient) Close() error {

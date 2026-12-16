@@ -827,3 +827,6 @@ func TestMachinePoolInPlace_ConnectFailureIsReported(t *testing.T) {
 		assert.Equal(t, metav1.ConditionFalse, condition.Status)
 	}
 }
+
+// Reset is not part of a MachinePool update.
+func (r *recordingNode) Reset(context.Context) error { return nil }

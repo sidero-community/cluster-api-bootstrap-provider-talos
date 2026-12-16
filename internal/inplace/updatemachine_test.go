@@ -818,3 +818,6 @@ func TestInstallImageReadsTheLegacyField(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ghcr.io/siderolabs/installer:v1.13.0", image)
 }
+
+// Reset is not part of an in-place update.
+func (f *fakeNode) Reset(context.Context) error { return nil }

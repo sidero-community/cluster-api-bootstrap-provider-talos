@@ -305,6 +305,7 @@ func autoConvert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in *v1beta1
 	}
 	// WARNING: in.ImageFactory requires manual conversion: does not exist in peer-type
 	// WARNING: in.RestrictJoin requires manual conversion: does not exist in peer-type
+	// WARNING: in.ResetOnDelete requires manual conversion: does not exist in peer-type
 	return nil
 }
 

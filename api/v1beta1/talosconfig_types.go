@@ -59,6 +59,19 @@ type TalosConfigSpec struct {
 	// either by this field or by an existing Node; until then it warns.
 	// +optional
 	RestrictJoin bool `json:"restrictJoin,omitempty"`
+
+	// ResetOnDelete makes CABPT wipe a worker Machine's Talos configuration and data (the
+	// STATE and EPHEMERAL partitions) and shut it down when the Machine is deleted, after
+	// Cluster API has drained it and before its infrastructure is deleted. The installed
+	// image and the META partition stay, so an infrastructure provider that supports it can
+	// power the same hardware on for a later Machine instead of installing it again: Talos
+	// boots from disk, finds no configuration and fetches the new Machine's.
+	//
+	// It needs spec.imageFactory, which tells CABPT the image on the disk, and is ignored
+	// for control plane Machines and MachinePools. A node that cannot be reset within a few
+	// minutes is deleted as it would be without this.
+	// +optional
+	ResetOnDelete bool `json:"resetOnDelete,omitempty"`
 	// Important: Run "make" to regenerate code after modifying this file
 }
 

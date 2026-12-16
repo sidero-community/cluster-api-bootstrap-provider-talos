@@ -139,6 +139,12 @@ Fields available in the `TalosConfigTemplate` (and `TalosConfig`) resources:
   - `extraKernelArgs`: kernel arguments baked into the Factory images.
   - `overlay`: `{name, image}` for single-board computers.
   - `bootloader`: `auto`, `dual-boot`, `grub` or `sd-boot`.
+- `resetOnDelete` (optional): when a worker Machine is deleted, wipe its Talos configuration and data and shut it down, so that its hardware can be powered on for a later Machine instead of being installed again.
+  - **What happens:** CABPT puts a pre-terminate hook (`pre-terminate.delete.hook.machine.cluster.x-k8s.io/talos-reset`) on the Machine. Once Cluster API has drained the node, CABPT resets it over the Talos API: the STATE and EPHEMERAL partitions are wiped and the node shuts down. The installed image and the META partition stay.
+  - **What the next Machine gets:** a disk that boots Talos with no configuration, which then fetches the new Machine's configuration from the platform. Nothing of the old Machine's identity or the cluster's secrets is left on it.
+  - **Contract with the infrastructure provider:** the Machine carries `infrastructure.cluster.x-k8s.io/installed-image` (the installer image, from `status.imageFactory`) while it lives, and `infrastructure.cluster.x-k8s.io/reusable-image` once its node was reset and went away. Cluster API Provider Tinkerbell v0.12 reads both (`reuseInstalledImage`).
+  - **Requirements:** `imageFactory` must be set, which is how CABPT knows the image on the disk. Control plane Machines and MachinePools are ignored.
+  - **When the reset cannot be done:** a node that is unreachable for 5 minutes, runs another Talos version than `status.imageFactory.talosVersion`, or does not shut down, is released without `reusable-image`, and the hardware is installed in full next time. Deletion waits at least a minute after the reset for the wipe to finish.
 
 ### Generated Machine Configuration
 

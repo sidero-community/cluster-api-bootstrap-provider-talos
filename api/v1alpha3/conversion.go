@@ -31,6 +31,7 @@ func (src *TalosConfig) ConvertTo(dstRaw conversion.Hub) error {
 	// spec.imageFactory and status.imageFactory exist only in the hub.
 	dst.Spec.ImageFactory = restored.Spec.ImageFactory
 	dst.Spec.RestrictJoin = restored.Spec.RestrictJoin
+	dst.Spec.ResetOnDelete = restored.Spec.ResetOnDelete
 	dst.Status.ImageFactory = restored.Status.ImageFactory
 
 	// Recover intent for bool values converted to *bool.
@@ -87,6 +88,7 @@ func (src *TalosConfigTemplate) ConvertTo(dstRaw conversion.Hub) error {
 	// spec.template.spec.imageFactory exists only in the hub.
 	dst.Spec.Template.Spec.ImageFactory = restored.Spec.Template.Spec.ImageFactory
 	dst.Spec.Template.Spec.RestrictJoin = restored.Spec.Template.Spec.RestrictJoin
+	dst.Spec.Template.Spec.ResetOnDelete = restored.Spec.Template.Spec.ResetOnDelete
 
 	// spec.template.metadata has no v1alpha3 peer, so it only survives via the annotation.
 	dst.Spec.Template.ObjectMeta = restored.Spec.Template.ObjectMeta
@@ -174,7 +176,7 @@ func Convert_v1beta1_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplate
 }
 
 // Convert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec converts the hub spec down to
-// v1alpha3. spec.imageFactory has no v1alpha3 counterpart and is dropped here; ConvertFrom
+// v1alpha3. spec.imageFactory and spec.resetOnDelete have no v1alpha3 counterpart and are dropped here; ConvertFrom
 // stashes the hub object so ConvertTo restores it on the way back up.
 func Convert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in *bsv1beta1.TalosConfigSpec, out *TalosConfigSpec, s apimachineryconversion.Scope) error {
 	return autoConvert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in, out, s)

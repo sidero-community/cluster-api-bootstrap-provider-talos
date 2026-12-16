@@ -31,6 +31,9 @@ var talosConfigPaths = []fieldPath{
 	"spec.talosVersion",
 	"spec.imageFactory",
 	"spec.restrictJoin",
+
+	// Read by CABPT's controller when the Machine is deleted; nothing on the node changes.
+	"spec.resetOnDelete",
 }
 
 // machinePaths are the core Machine spec fields an in-place update can deliver.
@@ -87,6 +90,10 @@ var infraPolicies = map[schema.GroupKind]InfraPolicy{
 			// CAPT reads the deprovision Tasks only when the machine is deleted, so changing them
 			// touches nothing on a running machine.
 			"spec.deprovision",
+			// Decides, when CAPT first provisions a machine, whether a disk the previous
+			// machine left installed is powered on instead of written again. Like the
+			// rest, it is not read once the machine is provisioned.
+			"spec.reuseInstalledImage",
 
 			// Deliberately excluded:
 			//   spec.hardwareName     - immutable in CAPT
