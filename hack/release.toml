@@ -81,6 +81,12 @@ it from the annotation. With the version unserved the provider removes those fie
 from the objects (the `CleanupManagedFields` phase of the CRD migration), and an apply removes
 what it leaves out again.
 
+A field that only such a field manager had set has no owner afterwards. `kubectl apply`, Helm
+and anything else that sends the whole object are not affected. A server-side apply of a part
+of an object is: when it leaves out the last field it owned in a struct, the API server removes
+the struct, and the fields without an owner in it go too. Apply the whole object once after the
+upgrade and its fields have an owner again.
+
 The CRDs no longer carry the contract labels `cluster.x-k8s.io/v1alpha3`, `v1alpha4` and
 `v1beta1`, which named `v1alpha3` as the version for Cluster API releases older than v1.11.
 

@@ -87,7 +87,9 @@ after the upgrade. Objects that exist need nothing: they are stored in a newer v
 already, whichever version they were written in. The version stays in the CRD, unserved, with its
 conversion, and the provider takes the field managers that wrote in it off the objects when it
 starts. That is what makes server-side apply behave again: while such a field manager was on an
-object, an apply could not take away a field that `v1alpha3` does not have.
+object, an apply could not take away a field that `v1alpha3` does not have. A field that only
+such a field manager had set has no owner afterwards, and a server-side apply of a part of the
+object can remove it along with a field of its own; apply the whole object once after the upgrade.
 
 This provider's versions are able to install and manage the following versions of Kubernetes:
 
