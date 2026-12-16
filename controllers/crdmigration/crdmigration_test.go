@@ -173,8 +173,12 @@ func TestParsePhases(t *testing.T) {
 	}
 }
 
-// templateCRD is the CRD the envtest below migrates.
-const templateCRD = "talosconfigtemplates.bootstrap.cluster.x-k8s.io"
+// The kinds the envtest below migrates: one that is rewritten through its status subresource,
+// and one that has none and is rewritten as a whole.
+var migratedKinds = map[string]string{
+	"TalosConfig":         "talosconfigs.bootstrap.cluster.x-k8s.io",
+	"TalosConfigTemplate": "talosconfigtemplates.bootstrap.cluster.x-k8s.io",
+}
 
 // setStorageVersion makes version the storage version of crd.
 func setStorageVersion(crd *apiextensionsv1.CustomResourceDefinition, version string) {
@@ -183,9 +187,29 @@ func setStorageVersion(crd *apiextensionsv1.CustomResourceDefinition, version st
 	}
 }
 
+// storedAsV1beta1 is an object of kind the way a client of the old version writes it.
+func storedAsV1beta1(t *testing.T, kind string) *unstructured.Unstructured {
+	t.Helper()
+
+	obj := &unstructured.Unstructured{}
+	obj.SetAPIVersion(bootstrapv1beta2.GroupVersion.Group + "/v1beta1")
+	obj.SetKind(kind)
+	obj.SetNamespace(metav1.NamespaceDefault)
+	obj.SetName("workers")
+
+	path := []string{"spec", "generateType"}
+	if kind == "TalosConfigTemplate" {
+		path = []string{"spec", "template", "spec", "generateType"}
+	}
+
+	require.NoError(t, unstructured.SetNestedField(obj.Object, "worker", path...))
+
+	return obj
+}
+
 // TestMigratorRewritesObjectsStoredInAnOldVersion runs the migrator against a real API server
-// that holds a TalosConfigTemplate written while v1beta1 was the storage version. It needs
-// envtest's binaries (KUBEBUILDER_ASSETS), and is skipped without them.
+// that holds a TalosConfig and a TalosConfigTemplate written while v1beta1 was the storage
+// version. It needs envtest's binaries (KUBEBUILDER_ASSETS), and is skipped without them.
 func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		t.Skip("set KUBEBUILDER_ASSETS to run the CRD migrator against an API server")
@@ -194,10 +218,10 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	ctx := t.Context()
 
 	crds := providerCRDs(t)
+	require.Len(t, crds, len(migratedKinds), "the test migrates every CRD of the provider")
+
 	for _, crd := range crds {
-		if crd.Name == templateCRD {
-			setStorageVersion(crd, "v1beta1")
-		}
+		setStorageVersion(crd, "v1beta1")
 	}
 
 	env := &envtest.Environment{CRDs: crds}
@@ -219,25 +243,28 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	c, err := client.New(cfg, client.Options{Scheme: scheme})
 	require.NoError(t, err)
 
-	// Written while v1beta1 is the storage version, so it is in etcd as v1beta1.
-	template := &unstructured.Unstructured{}
-	template.SetAPIVersion(bootstrapv1beta2.GroupVersion.Group + "/v1beta1")
-	template.SetKind("TalosConfigTemplate")
-	template.SetNamespace(metav1.NamespaceDefault)
-	template.SetName("workers")
-	require.NoError(t, unstructured.SetNestedField(template.Object, "worker", "spec", "template", "spec", "generateType"))
-	require.NoError(t, c.Create(ctx, template))
+	// Written while v1beta1 is the storage version, so they are in etcd as v1beta1.
+	stored := map[string]*unstructured.Unstructured{}
 
-	// What an upgrade of the provider does: v1beta2 becomes the storage version, and the CRD
-	// records that objects of both versions may be stored.
-	crd := &apiextensionsv1.CustomResourceDefinition{}
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-	setStorageVersion(crd, "v1beta2")
-	require.NoError(t, c.Update(ctx, crd))
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-		assert.ElementsMatch(collect, []string{"v1beta1", "v1beta2"}, crd.Status.StoredVersions)
-	}, 30*time.Second, 200*time.Millisecond)
+	for kind := range migratedKinds {
+		obj := storedAsV1beta1(t, kind)
+		require.NoError(t, c.Create(ctx, obj))
+
+		stored[kind] = obj
+	}
+
+	// What an upgrade of the provider does: v1beta2 becomes the storage version, and the CRDs
+	// record that objects of both versions may be stored.
+	for _, name := range migratedKinds {
+		crd := &apiextensionsv1.CustomResourceDefinition{}
+		require.NoError(t, c.Get(ctx, client.ObjectKey{Name: name}, crd))
+		setStorageVersion(crd, "v1beta2")
+		require.NoError(t, c.Update(ctx, crd))
+		require.EventuallyWithT(t, func(collect *assert.CollectT) {
+			require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: name}, crd))
+			assert.ElementsMatch(collect, []string{"v1beta1", "v1beta2"}, crd.Status.StoredVersions)
+		}, 30*time.Second, 200*time.Millisecond)
+	}
 
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: "0"}})
 	require.NoError(t, err)
@@ -250,16 +277,22 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	}()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-		assert.Equal(collect, []string{"v1beta2"}, crd.Status.StoredVersions)
-
-		// Every CRD of the provider is looked at, not only the one that had something to migrate.
-		list := &apiextensionsv1.CustomResourceDefinitionList{}
-		require.NoError(collect, c.List(ctx, list))
-		assert.Len(collect, list.Items, len(crds))
-
-		for i := range list.Items {
-			assert.Contains(collect, list.Items[i].Annotations, capiv1.CRDMigrationObservedGenerationAnnotation, list.Items[i].Name)
+		for kind, name := range migratedKinds {
+			crd := &apiextensionsv1.CustomResourceDefinition{}
+			require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: name}, crd))
+			assert.Equal(collect, []string{"v1beta2"}, crd.Status.StoredVersions, kind)
+			assert.Contains(collect, crd.Annotations, capiv1.CRDMigrationObservedGenerationAnnotation, kind)
 		}
 	}, time.Minute, 500*time.Millisecond)
+
+	// Dropping v1beta1 from the stored versions is only true if every object was written again:
+	// the API server stores an object anew, in the storage version, when it is.
+	for kind, before := range stored {
+		after := &unstructured.Unstructured{}
+		after.SetGroupVersionKind(bootstrapv1beta2.GroupVersion.WithKind(kind))
+		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(before), after))
+
+		assert.NotEqual(t, before.GetResourceVersion(), after.GetResourceVersion(), "%s was not written again", kind)
+		assert.Equal(t, before.Object["spec"], after.Object["spec"], "%s changed when it was written again", kind)
+	}
 }

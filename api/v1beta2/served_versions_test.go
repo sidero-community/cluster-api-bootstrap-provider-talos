@@ -178,13 +178,37 @@ func TestEveryServedVersionReadsWhatAnotherWrote(t *testing.T) {
 		}
 		require.NoError(t, c.Create(ctx, written))
 
-		for _, read := range []client.Object{&bootstrapv1beta1.TalosConfig{}, &bootstrapv1beta2.TalosConfig{}} {
-			require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), read))
-		}
+		middle := &bootstrapv1beta1.TalosConfig{}
+		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), middle))
+		require.Equal(t, "controlplane", middle.Spec.GenerateType)
+		require.Equal(t, "v1.14", middle.Spec.TalosVersion)
 
 		hub := &bootstrapv1beta2.TalosConfig{}
 		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), hub))
 		require.Equal(t, "controlplane", hub.Spec.GenerateType)
+		require.Equal(t, "v1.14", hub.Spec.TalosVersion)
+	})
+
+	// The oldest version has no place for much of the spec. A client that reads a config in it and
+	// writes it back must not lose the rest -- and could not: the spec is immutable, so a round
+	// trip that dropped a field would be refused as a change of the spec.
+	t.Run("a write through v1alpha3 keeps what only newer versions hold", func(t *testing.T) {
+		written := &bootstrapv1beta2.TalosConfig{
+			ObjectMeta: metav1.ObjectMeta{Name: "kept-through-v1alpha3", Namespace: metav1.NamespaceDefault},
+			Spec:       spec,
+		}
+		require.NoError(t, c.Create(ctx, written))
+
+		oldest := &bootstrapv1alpha3.TalosConfig{}
+		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), oldest))
+
+		oldest.Labels = map[string]string{"example.com/pool": "workers"}
+		require.NoError(t, c.Update(ctx, oldest))
+
+		hub := &bootstrapv1beta2.TalosConfig{}
+		require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(written), hub))
+		require.Equal(t, spec, hub.Spec)
+		require.Equal(t, "workers", hub.Labels["example.com/pool"])
 	})
 
 	t.Run("a list holds all of them in any version", func(t *testing.T) {
@@ -196,7 +220,7 @@ func TestEveryServedVersionReadsWhatAnotherWrote(t *testing.T) {
 
 		list := &bootstrapv1beta1.TalosConfigList{}
 		require.NoError(t, c.List(ctx, list, client.InNamespace(metav1.NamespaceDefault)))
-		require.Len(t, list.Items, 3)
+		require.Len(t, list.Items, 4)
 	})
 
 	t.Run("the stored version is v1beta2", func(t *testing.T) {
