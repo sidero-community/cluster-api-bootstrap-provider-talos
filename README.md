@@ -67,6 +67,18 @@ This provider's versions are compatible with the following versions of Cluster A
 | CABPT (v0.11.x) |                 |                 |                | ✓                |
 | CABPT (v0.12.x) |                 |                 |                | ✓                |
 
+The provider serves its two kinds, `TalosConfig` and `TalosConfigTemplate`, in three API versions:
+
+| API version | Cluster API contract | Notes |
+| ----------- | -------------------- | ----- |
+| `bootstrap.cluster.x-k8s.io/v1beta2` | v1beta2 | The version objects are stored in, and the one Cluster API works with. Use it for new manifests. |
+| `bootstrap.cluster.x-k8s.io/v1beta1` | v1beta2 | Same fields as `v1beta2`; existing manifests keep working unchanged. |
+| `bootstrap.cluster.x-k8s.io/v1alpha3` | v1beta1 | The upstream shape, converted on the way in and out; fields it does not have are kept in an annotation. |
+
+An upgrade to a release that has `v1beta2` needs no change to existing objects: the provider
+rewrites what is stored in an older version on its own (see [Operation](#operation)), and
+validation applies to all three versions.
+
 This provider's versions are able to install and manage the following versions of Kubernetes:
 
 |                | v1.19 | v1.20 | v1.21 | v1.22 | v1.23 | v1.24 | v1.25 | v1.26 | v1.27 | v1.28 | v1.29 | v1.30 | v1.31 | v1.32 | v1.33 | v1.34 | v1.35 | v1.36 | v1.37 |
@@ -114,7 +126,7 @@ spec:
 ```
 
 ```yaml
-apiVersion: bootstrap.cluster.x-k8s.io/v1alpha3
+apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
 kind: TalosConfigTemplate
 metadata:
   name: mycluster-workers
@@ -275,6 +287,7 @@ As part of its operation, CABPT sets a number of Conditions on the `TalosConfig/
 - `DataSecretAvailable`: CABPT generated machine configuration in `<machine>-bootstrap-data` Secret, CABPT unblocks infrastructure provider to boot the `Machine`.
 - `ClientConfigAvailableCondition`: CABPT generated Talos client configuration in `<cluster>-talosconfig` Secret.
 - `NodeConfigured`: present only while the `Machine`'s node sits in Talos maintenance mode, and then `False` with reason `MaintenanceMode`; see [Nodes in maintenance mode](#nodes-in-maintenance-mode).
+- `Paused`: `True` while the `Cluster` has `spec.paused` set or the `TalosConfig` carries the `cluster.x-k8s.io/paused` annotation, with the reason in the message. CABPT leaves a paused `TalosConfig` alone.
 
 ```shell
 $ kubectl describe talosconfig talosconfig-cp-0
@@ -305,6 +318,13 @@ Status:
 ```
 
 These statuses are also presented in the `clusterctl describe cluster --show-conditions all` output.
+
+When it starts, CABPT also looks after its own CustomResourceDefinitions: objects that are still
+stored in an API version that is no longer the storage version are rewritten in the current one,
+and field ownership recorded for an API version that is gone is cleaned up. This is what lets a
+later release stop serving an old API version without a manual migration.
+`--skip-crd-migration-phases=StorageVersionMigration,CleanupManagedFields` turns off either step,
+or both.
 
 ### Nodes in maintenance mode
 

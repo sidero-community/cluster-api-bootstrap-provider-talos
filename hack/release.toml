@@ -36,6 +36,43 @@ workload cluster; the provider now builds that connection itself, from the same
 `<cluster>-kubeconfig` secret.
 """
 
+[notes.ab-api-v1beta2]
+    title = "API version v1beta2"
+    description = """\
+`TalosConfig` and `TalosConfigTemplate` have a new API version,
+`bootstrap.cluster.x-k8s.io/v1beta2`. It is the version objects are stored in, the one the
+controller works with, and the one Cluster API uses from now on: the CRDs name it as the newest
+version that implements the v1beta2 contract.
+
+Nothing changes in the fields. `v1beta1` already implemented the v1beta2 contract and stays
+served with the same schema, so existing manifests, templates and ClusterClasses keep working as
+they are; new ones should say `v1beta2`. `v1alpha3` stays served too. Validation is registered
+for `v1beta2` and applies to requests in all three versions.
+
+On upgrade the provider rewrites the objects that are stored as `v1beta1` or `v1alpha3` to
+`v1beta2` by itself; see the next note. The in-place update extension gives the same answer for
+a `TalosConfig` sent as `v1beta1` or as `v1beta2`, and the configuration hash on existing
+bootstrap data secrets stays valid.
+
+For code that imports the provider: `api/v1beta2` is now the package with the condition types,
+the annotations, `InPlaceConfigHash`, `ValidateImageFactory` and the webhooks. `api/v1beta1`
+keeps the types and their conversion, nothing else.
+"""
+
+[notes.ac-contract]
+    title = "Paused condition and CRD migration"
+    description = """\
+A `TalosConfig` reports a `Paused` condition, as the v1beta2 contract asks: `True` while its
+Cluster has `spec.paused` set or the object carries the `cluster.x-k8s.io/paused` annotation.
+
+The manager migrates its own CRDs. Objects stored in an API version that is no longer the
+storage version are rewritten in the current one, and managed-fields entries of API versions
+that are gone are removed. `clusterctl` did this until Cluster API v1.13 and no longer does.
+The manager's ClusterRole gains `update` and `patch` on the provider's two
+CustomResourceDefinitions and their status for it. `--skip-crd-migration-phases` turns off
+either step.
+"""
+
 [notes.b-maintenance-mode]
     title = "Nodes in maintenance mode"
     description = """\
