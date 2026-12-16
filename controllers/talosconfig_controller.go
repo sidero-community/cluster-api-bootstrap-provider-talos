@@ -83,6 +83,17 @@ type TalosConfigReconciler struct {
 	// nil is only acceptable for deployments that never do.
 	ImageFactory imagefactory.API
 
+	// MaintenanceModeDetection makes the reconciler ask the Talos API of a Machine that has an
+	// address and no Ready Node whether the node sits in maintenance mode, and report it on the
+	// TalosConfig as NodeConfigured=False. Nothing is written to the node. With it off the
+	// condition is removed and no node is asked.
+	MaintenanceModeDetection bool
+
+	// NodeCheck observes the node behind a Machine's addresses. When nil, the node is reached
+	// over the network and asked with the cluster's talosconfig first, see nodeChecker; tests
+	// substitute the answer.
+	NodeCheck NodeCheckFunc
+
 	// ResetTimeout is how long a deleting Machine is held for its reset (spec.resetOnDelete)
 	// before it is let go without one, and ResetSettle how long after the reset was accepted
 	// the node is given to wipe its disk and shut down. Zero means the defaults.
@@ -177,13 +188,23 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// always update the readyCondition, summarizing the DataSecretAvailable condition.
 		// ClientConfigAvailable is excluded on purpose: the cluster-wide talosconfig is not needed to bootstrap
 		// a Machine, and Cluster API mirrors this condition into the Machine's BootstrapConfigReady condition.
+		//
+		// That mirroring is also why NodeConfigured is in: it is how a node in maintenance mode gets
+		// reported on its Machine. The condition only exists while that state is observed, so it only
+		// counts when it is there; without it Ready is what DataSecretAvailable alone makes it.
 		if err := conditions.SetSummaryCondition(config, config, bootstrapv1beta1.TalosConfigReadyCondition,
 			conditions.ForConditionTypes{
 				bootstrapv1beta1.DataSecretAvailableCondition,
+				bootstrapv1beta1.NodeConfiguredCondition,
+			},
+			conditions.IgnoreTypesIfMissing{
+				bootstrapv1beta1.NodeConfiguredCondition,
 			},
 		); err != nil {
 			rerr = errors.Join(rerr, err)
 		}
+
+		nameMaintenanceModeInReady(config)
 
 		patchOpts := []patch.Option{
 			patch.WithOwnedConditions{
@@ -192,6 +213,7 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 					bootstrapv1beta1.DataSecretAvailableCondition,
 					bootstrapv1beta1.ClientConfigAvailableCondition,
 					bootstrapv1beta1.ImageFactoryResolvedCondition,
+					bootstrapv1beta1.NodeConfiguredCondition,
 				},
 			},
 		}
@@ -261,6 +283,12 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	// A worker that asked to be reset on deletion is stamped while it lives and reset when
 	// Cluster API holds it at the pre-terminate phase; a deleting Machine needs nothing else.
 	if result, done, err := r.reconcileResetOnDelete(ctx, log, tcScope); err != nil || done {
+		if done {
+			// The node check below is not reached any more, and what it last said about the node
+			// of a Machine that is going away is not to outlive it.
+			conditions.Delete(config, bootstrapv1beta1.NodeConfiguredCondition)
+		}
+
 		return result, err
 	}
 

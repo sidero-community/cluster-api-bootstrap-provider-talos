@@ -23,11 +23,11 @@ import (
 
 // reconcileReadyMachine is what a ready config owned by a Machine is reconciled for: its
 // rendered configuration is frozen, but the secret holding it still has to be made right once
-// the Machine's provider ID is known.
+// the Machine's provider ID is known, and the node it was rendered for may have lost it.
 //
 // A MachinePool's config is not handled here: its one secret serves members that each have a
-// provider ID of their own.
-func (r *TalosConfigReconciler) reconcileReadyMachine(ctx context.Context, _ logr.Logger, scope *TalosConfigScope) (ctrl.Result, error) {
+// provider ID of their own, and it stands for many nodes.
+func (r *TalosConfigReconciler) reconcileReadyMachine(ctx context.Context, log logr.Logger, scope *TalosConfigScope) (ctrl.Result, error) {
 	owner := scope.ConfigOwner
 	if owner.IsMachinePool() || owner.GetKind() != "Machine" {
 		return ctrl.Result{}, nil
@@ -42,7 +42,7 @@ func (r *TalosConfigReconciler) reconcileReadyMachine(ctx context.Context, _ log
 		return ctrl.Result{}, err
 	}
 
-	return ctrl.Result{}, nil
+	return r.reconcileNodeConfigured(ctx, log, scope, machine), nil
 }
 
 // correctBootstrapDataProviderID replaces the provider ID placeholder in the Machine's

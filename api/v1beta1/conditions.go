@@ -9,7 +9,8 @@ import capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 // Conditions and condition Reasons for the TalosConfig object
 
 const (
-	// TalosConfigReadyCondition condition is true when the DataSecretAvailable condition is true.
+	// TalosConfigReadyCondition condition is true when the DataSecretAvailable condition is true
+	// and the NodeConfigured condition, which only exists for a node in maintenance mode, is absent.
 	TalosConfigReadyCondition = capiv1.ReadyCondition
 
 	// TalosConfigReadyReason surfaces when TalosConfig is ready.
@@ -50,6 +51,21 @@ const (
 
 	// DataSecretNotAvailableInternalErrorReason surfaces unexpected failures when generating Talos bootstrap secret.
 	DataSecretNotAvailableInternalErrorReason = capiv1.InternalErrorReason
+)
+
+const (
+	// NodeConfiguredCondition reports a Machine's node that sits in Talos maintenance mode: it is
+	// up and its Talos API answers, but it has no machine configuration, so it will never join
+	// the cluster by itself.
+	//
+	// The condition only exists while that state is observed, and then it is False. It is never
+	// set to True: for every other node, whether it is fine, unreachable or not understood, the
+	// condition is absent, and a config without it is as ready as it was before.
+	NodeConfiguredCondition = "NodeConfigured"
+
+	// NodeConfiguredMaintenanceModeReason surfaces when the node's Talos API refuses the
+	// cluster's credentials and answers a caller without any as a node in maintenance mode does.
+	NodeConfiguredMaintenanceModeReason = "MaintenanceMode"
 )
 
 const (

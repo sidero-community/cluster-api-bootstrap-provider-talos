@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/maintenance"
 )
 
 // readyFixture is a Machine whose TalosConfig is ready: its bootstrap data secret exists, and
@@ -28,6 +29,17 @@ type readyFixture struct {
 	client     client.Client
 	reconciler *TalosConfigReconciler
 	key        types.NamespacedName
+
+	// state is what the node check reports, a configured node unless a test says otherwise.
+	// checks counts how often it ran, and checked holds what it was last asked about.
+	state   maintenance.State
+	checks  int
+	checked nodeCheckCall
+}
+
+type nodeCheckCall struct {
+	cluster   types.NamespacedName
+	addresses []string
 }
 
 type readyOption func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, secret *corev1.Secret)
@@ -116,15 +128,26 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 	c := fake.NewClientBuilder().WithScheme(scheme).
 		WithStatusSubresource(&bootstrapv1beta1.TalosConfig{}).WithObjects(objects...).Build()
 
-	return &readyFixture{
+	f := &readyFixture{
 		client: c,
 		key:    types.NamespacedName{Namespace: testNamespace, Name: owner},
-		reconciler: &TalosConfigReconciler{
-			Client: c,
-			Log:    ctrl.Log.WithName("test"),
-			Scheme: scheme,
+		state:  maintenance.Configured,
+	}
+
+	f.reconciler = &TalosConfigReconciler{
+		Client:                   c,
+		Log:                      ctrl.Log.WithName("test"),
+		Scheme:                   scheme,
+		MaintenanceModeDetection: true,
+		NodeCheck: func(_ context.Context, cluster types.NamespacedName, addresses []string) (maintenance.State, string) {
+			f.checks++
+			f.checked = nodeCheckCall{cluster: cluster, addresses: addresses}
+
+			return f.state, "10.0.0.5"
 		},
 	}
+
+	return f
 }
 
 func (f *readyFixture) reconcile(t *testing.T) ctrl.Result {
@@ -171,7 +194,7 @@ func (f *readyFixture) updateMachine(t *testing.T, mutate func(*capiv1.Machine))
 func TestReadyMachineSecretGetsTheProviderID(t *testing.T) {
 	f := newReadyFixture(t, withProviderID(testProviderID))
 
-	assert.Zero(t, f.reconcile(t))
+	f.reconcile(t)
 
 	secret := f.secret(t)
 	assert.Equal(t, "providerID: tinkerbell://default/hw-1\n", string(secret.Data["value"]))
@@ -183,7 +206,7 @@ func TestReadyMachineSecretGetsTheProviderID(t *testing.T) {
 func TestReadyMachineSecretKeepsThePlaceholderWithoutAProviderID(t *testing.T) {
 	f := newReadyFixture(t)
 
-	assert.Zero(t, f.reconcile(t))
+	f.reconcile(t)
 
 	assert.Equal(t, placeholderConfig, string(f.secret(t).Data["value"]))
 }
@@ -220,7 +243,7 @@ func TestReadyMachineToleratesAnUnusableSecret(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newReadyFixture(t, withProviderID(testProviderID), opt)
 
-			assert.Zero(t, f.reconcile(t))
+			f.reconcile(t)
 		})
 	}
 }
