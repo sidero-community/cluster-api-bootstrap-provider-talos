@@ -19,10 +19,10 @@ The provider is built against Cluster API v1.15.0, controller-runtime v0.25 and 
 v1.37 libraries.
 
 The in-place update extension reports a failed update the way Cluster API v1.15 asks for it. A
-configuration the node refuses and a Talos upgrade that fails are answered with
-`updateStatus: Failed`: the Machine's `Updating` condition shows `InPlaceUpdateFailed` with the
-step that failed, and the update is tried again after one minute for a configuration and after
-five for an upgrade, which then starts over. Status `Failure` is kept for a call the extension
+configuration that could not be applied, which is mostly one the node refuses, and a Talos
+upgrade that fails are answered with `updateStatus: Failed`: the Machine's `Updating` condition
+shows `InPlaceUpdateFailed` with the step that failed, and the update is tried again after one
+minute for a configuration and after five for an upgrade, which then starts over. Status `Failure` is kept for a call the extension
 could not serve, such as an object it could not read, which Cluster API now reports as an
 internal error and retries with exponential backoff. A Cluster API before v1.15 ignores
 `updateStatus` and shows a failed update as one still in progress, with the same message.

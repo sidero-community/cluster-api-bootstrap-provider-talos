@@ -135,7 +135,7 @@ What the Machine's `Updating` condition shows while this runs, from Cluster API 
 | Reason | What happened | When it is tried again |
 | ------ | ------------- | ---------------------- |
 | `InPlaceUpdating` | the update is under way: waiting for the secret, the node, a reboot, the kube-apiserver | 10 to 30 seconds |
-| `InPlaceUpdateFailed` | the node refused the configuration | 1 minute |
+| `InPlaceUpdateFailed` | the configuration could not be applied: the node refused it, or could not be reached at that moment | 1 minute |
 | `InPlaceUpdateFailed` | the Talos upgrade failed, a drain that ran into a disruption budget included | 5 minutes, and the upgrade starts over |
 | `InternalError` | the extension could not serve the call: an object it could not read, a workload cluster it could not reach | with exponential backoff |
 
