@@ -45,6 +45,16 @@ func withResetOnDelete() readyOption {
 	}
 }
 
+// withoutRenderedConfig is a Machine whose config has not been rendered yet: the reconcile
+// that follows is the one that writes its bootstrap data.
+func withoutRenderedConfig() readyOption {
+	return func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
+		machine.Spec.Bootstrap.DataSecretName = nil
+		config.Status = bootstrapv1beta1.TalosConfigStatus{}
+		secret.Name = ""
+	}
+}
+
 func setNodeReady(machine *capiv1.Machine) {
 	conditions.Set(machine, metav1.Condition{
 		Type: capiv1.MachineNodeReadyCondition, Status: metav1.ConditionTrue, Reason: capiv1.MachineNodeReadyReason,
@@ -170,6 +180,33 @@ func TestNodeCheckRunsWhileTheNodeIsNotReady(t *testing.T) {
 		addresses: []string{"10.0.0.5"},
 	}, f.checked)
 	assertNotReported(t, f.config(t))
+}
+
+// A node that cannot be reached is the expensive one to ask, a connection attempt that runs
+// into its deadline, and the least likely to have changed. It is asked about less often, so
+// that machines that are powered off do not keep the reconciler from its other work.
+func TestUnreachableNodeIsAskedAboutLessOften(t *testing.T) {
+	f := newReadyFixture(t)
+	f.state = maintenance.Unreachable
+
+	assert.Equal(t, ctrl.Result{RequeueAfter: 5 * time.Minute}, f.reconcile(t))
+
+	assert.Equal(t, 1, f.checks)
+	assertNotReported(t, f.config(t))
+}
+
+// A config that is still being rendered reports what it always reported: the node check
+// belongs to a config that is ready, and this Machine's node has nothing to lose yet.
+func TestBootstrappingConfigIsNotChecked(t *testing.T) {
+	f := newReadyFixture(t, withoutRenderedConfig())
+	f.state = maintenance.Maintenance
+
+	assert.Zero(t, f.reconcile(t))
+
+	config := f.config(t)
+	require.True(t, conditions.IsTrue(config, bootstrapv1beta1.DataSecretAvailableCondition), "the config was rendered")
+	assert.Zero(t, f.checks)
+	assertNotReported(t, config)
 }
 
 // A pool's config stands for many nodes; none of them is asked.

@@ -106,10 +106,10 @@ func InitFlags(fs *pflag.FlagSet) {
 	fs.BoolVar(&enableMaintenanceModeDetection, "enable-maintenance-mode-detection", true,
 		"Report a Machine whose node sits in Talos maintenance mode, without a machine configuration, as "+
 			"NodeConfigured=False on its TalosConfig and so as BootstrapConfigReady=False on the Machine. A Machine "+
-			"that has an address and no Ready Node is checked once a minute: a connection to its Talos API port, "+
-			"then a call with the cluster's talosconfig, and only when that fails an unauthenticated call to see "+
-			"whether the node is in maintenance mode. Nothing is written to the node. Set to false to probe no "+
-			"node and remove the condition.")
+			"that has an address and no Ready Node is checked once a minute, or every five minutes while it "+
+			"cannot be reached: a connection to its Talos API port, then a call with the cluster's talosconfig, "+
+			"and only when that fails an unauthenticated call to see whether the node is in maintenance mode. "+
+			"Nothing is written to the node. Set to false to probe no node and remove the condition.")
 
 	fs.StringVar(&imageFactoryURL, "image-factory-url", imagefactory.DefaultURL,
 		"Base URL of the Talos Image Factory used to register the schematic declared in a TalosConfig's "+

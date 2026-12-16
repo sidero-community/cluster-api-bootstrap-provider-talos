@@ -322,7 +322,7 @@ CABPT only reports. It writes nothing to the node.
 
 It looks at a `Machine` that has an address and no Ready Node, once a minute, and the maintenance check is its last resort:
 
-1. it connects to the Talos API port (50000) of the `Machine`'s addresses; a node that cannot be reached is not reported;
+1. it connects to the Talos API port (50000) of the `Machine`'s addresses; a node that cannot be reached is not reported, and is looked at again after five minutes instead of one;
 2. it calls the Talos API with the cluster's `talosconfig`; a node that answers is configured and is not reported;
 3. only then it calls the Talos API without credentials, the way `talosctl --insecure` does, and reports the node when it answers as a node in maintenance mode.
 
@@ -337,7 +337,18 @@ kubectl get secret <machine>-bootstrap-data -o jsonpath='{.data.value}' | base64
 
 The Secret carries the `Machine`'s provider ID once the `Machine` has one, instead of the `PROVIDER_ID` placeholder it is rendered with, so it is applied as it is.
 
-The alternative is to delete the `Machine` and let its owner provision a new one.
+That configuration is a secret, and `--insecure` does not check who receives it.
+A worker's holds the tokens it joins the cluster with; a control plane's also holds the cluster's CA keys.
+Make sure the address is the machine you mean before you send it: compare the hardware addresses of its network links with the ones you know, or pass the certificate fingerprint the node shows on its console.
+
+```shell
+talosctl get links --insecure --nodes <address>
+talosctl apply-config --insecure --cert-fingerprint <fingerprint> --nodes <address> --file <config>
+```
+
+For a control plane `Machine`, replacing it is the safer way out: its keys stay where they are, and a node that comes back with empty disks also has to rejoin etcd.
+
+To replace the `Machine`, delete it and let its owner provision a new one.
 A `MachineHealthCheck` does that without anyone watching, through the Node: a node that lost its configuration stops reporting, and one that never had a configuration never registers.
 
 ```yaml

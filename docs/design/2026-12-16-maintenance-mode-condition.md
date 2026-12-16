@@ -1,6 +1,6 @@
 # Reporting a node that sits in Talos maintenance mode
 
-Date: 2026-12-16. Status: approved design, awaiting implementation plan.
+Date: 2026-12-16. Status: approved design, implemented; see [After the review](#after-the-review) for where the code departs from it.
 
 ## Intent
 
@@ -187,3 +187,20 @@ members, which stays true.
 - Whether the authenticated `Version` reuses `NodeClient` as is or needs a deadline of its own.
 - Whether the correction on the ready path is its own small step or folded into the condition
   check's read of the Machine.
+
+## After the review
+
+Decided by the author while implementing and after the branch review, 2026-12-16. Not part of
+what was approved above.
+
+- A node that cannot be reached is asked about again after five minutes, not one. Finding a
+  node unreachable is the expensive outcome, a connection attempt that runs into its 5 second
+  bound per address, and many powered-off machines would otherwise keep the reconcile workers
+  busy. Every other state is asked about again after one minute, as designed.
+- The config's `Ready` condition takes the reason `MaintenanceMode` while the node is reported.
+  Cluster API's summary copies the message of `NodeConfigured` but gives the generic reason
+  `IssuesReported`, and the first goal wants a reason that names the state on the Machine.
+- A Machine deleted with `spec.resetOnDelete` loses the condition as well; its deletion returns
+  before the path the check sits on.
+- A Machine in the middle of an in-place update is not checked: such a config does not take the
+  ready path until Cluster API ends the update. What was reported before the update stays.

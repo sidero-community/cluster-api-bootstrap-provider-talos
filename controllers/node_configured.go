@@ -22,9 +22,17 @@ import (
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/maintenance"
 )
 
-// nodeConfiguredRecheck is how often a Machine without a Ready Node is asked about again.
-// Nothing tells the reconciler when a node loses its configuration, or gets it back by hand.
-const nodeConfiguredRecheck = time.Minute
+const (
+	// nodeConfiguredRecheck is how often a Machine without a Ready Node is asked about again.
+	// Nothing tells the reconciler when a node loses its configuration, or gets it back by hand.
+	nodeConfiguredRecheck = time.Minute
+
+	// nodeUnreachableRecheck is how often that is while the node cannot be reached at all.
+	// Finding that out is what costs: a connection attempt to an address that answers nothing
+	// holds a reconcile worker until its deadline. Machines that are powered off are asked
+	// about less often, so that many of them do not keep the workers from everything else.
+	nodeUnreachableRecheck = 5 * time.Minute
+)
 
 // NodeCheckFunc observes the node behind addresses, in the cluster named by clusterKey, and
 // returns its state and the address it was observed at.
@@ -57,10 +65,11 @@ func (r *TalosConfigReconciler) nodeChecker(clusterKey types.NamespacedName) mai
 // config's Ready condition. It reports and nothing more: the node is not written to.
 //
 // Only a Machine that has an address and no Ready Node is asked, and it is asked again every
-// nodeConfiguredRecheck for as long as that holds. A Machine whose Node is Ready, one that is
-// being deleted, and any Machine at all when detection is off, are not asked and carry no
-// condition. Neither does a node that is not found in maintenance mode, whatever else is the
-// matter with it: the condition says one thing only.
+// nodeConfiguredRecheck for as long as that holds, or every nodeUnreachableRecheck while it
+// cannot be reached. A Machine whose Node is Ready, one that is being deleted, and any Machine
+// at all when detection is off, are not asked and carry no condition. Neither does a node that
+// is not found in maintenance mode, whatever else is the matter with it: the condition says
+// one thing only.
 func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log logr.Logger, scope *TalosConfigScope, machine *capiv1.Machine) ctrl.Result {
 	config := scope.Config
 	addresses := inplace.MachineAddresses(machine)
@@ -90,6 +99,10 @@ func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log
 		}
 
 		conditions.Delete(config, bootstrapv1beta1.NodeConfiguredCondition)
+
+		if state == maintenance.Unreachable {
+			return ctrl.Result{RequeueAfter: nodeUnreachableRecheck}
+		}
 
 		return ctrl.Result{RequeueAfter: nodeConfiguredRecheck}
 	}
