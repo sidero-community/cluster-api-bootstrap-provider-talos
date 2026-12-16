@@ -5,6 +5,7 @@
 package controllers
 
 import (
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -23,6 +24,8 @@ func init() {
 	// ExtensionConfig is written by the in-place update registrar, which reaches it through the
 	// manager's client and so needs the type in this shared scheme.
 	utilruntime.Must(runtimev1.AddToScheme(scheme.Scheme))
+	// The CRD migrator reads and patches the provider's CustomResourceDefinitions.
+	utilruntime.Must(apiextensionsv1.AddToScheme(scheme.Scheme))
 
 	// +kubebuilder:scaffold:scheme
 }

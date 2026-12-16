@@ -32,6 +32,7 @@ import (
 
 	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/controllers"
+	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/controllers/crdmigration"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/imagefactory"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 	// +kubebuilder:scaffold:imports
@@ -56,6 +57,8 @@ var (
 	enableMachinePoolInPlaceUpdates bool
 
 	enableMaintenanceModeDetection bool
+
+	skipCRDMigrationPhases string
 )
 
 const (
@@ -115,6 +118,12 @@ func InitFlags(fs *pflag.FlagSet) {
 		"Base URL of the Talos Image Factory used to register the schematic declared in a TalosConfig's "+
 			"spec.imageFactory and to resolve its Talos version. The host of this URL becomes the registry in "+
 			"the rendered machine.install.image.")
+
+	fs.StringVar(&skipCRDMigrationPhases, "skip-crd-migration-phases", "",
+		"Comma-separated list of the CRD migration phases to skip. The manager rewrites the objects of its own "+
+			"CRDs that are still stored in an older API version (StorageVersionMigration) and removes managed "+
+			"fields entries of API versions that are no longer served (CleanupManagedFields); clusterctl stopped "+
+			"doing both with Cluster API v1.13. Skip a phase only when something else takes care of it.")
 
 	flags.AddManagerOptions(fs, &managerOptions)
 
@@ -228,6 +237,17 @@ func setupReconcilers(ctx context.Context, mgr manager.Manager) {
 		WatchFilterValue: watchFilterValue,
 	}).SetupWithManager(ctx, mgr, controller.Options{MaxConcurrentReconciles: 4}); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "JoinGate")
+		os.Exit(1)
+	}
+
+	skipPhases, err := crdmigration.ParsePhases(skipCRDMigrationPhases)
+	if err != nil {
+		setupLog.Error(err, "invalid --skip-crd-migration-phases")
+		os.Exit(1)
+	}
+
+	if err := crdmigration.SetupWithManager(ctx, mgr, skipPhases); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "CRDMigrator")
 		os.Exit(1)
 	}
 
