@@ -314,11 +314,15 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			})
 		}
 
-		if err != nil || !poolUpdate {
+		if err != nil {
 			return ctrl.Result{}, err
 		}
 
-		return r.reconcileMachinePool(ctx, log, tcScope)
+		if poolUpdate {
+			return r.reconcileMachinePool(ctx, log, tcScope)
+		}
+
+		return r.reconcileReadyMachine(ctx, log, tcScope)
 	}
 
 	// Wait patiently for the infrastructure to be ready
