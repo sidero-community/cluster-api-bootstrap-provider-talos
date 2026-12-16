@@ -193,3 +193,58 @@ func TestWriteBootstrapData_RewriteUpdatesTheInstallerImage(t *testing.T) {
 
 	assert.NotContains(t, readSecret(t, r, scope).Annotations, bootstrapv1beta1.InstallerImageAnnotation)
 }
+
+const (
+	placeholderConfig = "providerID: PROVIDER_ID\n"
+	testProviderID    = "tinkerbell://default/hw-1"
+)
+
+func setOwnerProviderID(t *testing.T, scope *TalosConfigScope) {
+	t.Helper()
+
+	require.NoError(t, unstructured.SetNestedField(scope.ConfigOwner.Object, testProviderID, "spec", "providerID"))
+}
+
+// Once the Machine has a provider ID a regenerated secret carries it, so that what the secret
+// holds is what the node is meant to run. The hash annotation is what the UpdateMachine hook
+// judges freshness by, and it is the one for the new spec.
+func TestWriteBootstrapData_SubstitutesAKnownProviderID(t *testing.T) {
+	t.Parallel()
+
+	r, scope := newSecretsScope(t, true, existingSecret(placeholderConfig, "old"))
+	setOwnerProviderID(t, scope)
+
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte(placeholderConfig), "new", "")
+	require.NoError(t, err)
+
+	secret := readSecret(t, r, scope)
+	assert.Equal(t, "providerID: tinkerbell://default/hw-1\n", string(secret.Data["value"]))
+	assert.Equal(t, "new", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+}
+
+// At first provisioning the Machine has no provider ID: the placeholder is left for the
+// infrastructure provider to replace when it copies the secret.
+func TestWriteBootstrapData_KeepsThePlaceholderWithoutAProviderID(t *testing.T) {
+	t.Parallel()
+
+	r, scope := newSecretsScope(t, false, nil)
+
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte(placeholderConfig), "hash-1", "")
+	require.NoError(t, err)
+
+	assert.Equal(t, placeholderConfig, string(readSecret(t, r, scope).Data["value"]))
+}
+
+// A pool has one secret for members that each have a provider ID of their own.
+func TestWriteBootstrapData_KeepsThePlaceholderForAMachinePool(t *testing.T) {
+	t.Parallel()
+
+	r, scope := newSecretsScope(t, false, nil)
+	scope.ConfigOwner.SetKind("MachinePool")
+	setOwnerProviderID(t, scope)
+
+	_, err := r.writeBootstrapData(context.Background(), scope, []byte(placeholderConfig), "hash-1", "")
+	require.NoError(t, err)
+
+	assert.Equal(t, placeholderConfig, string(readSecret(t, r, scope).Data["value"]))
+}

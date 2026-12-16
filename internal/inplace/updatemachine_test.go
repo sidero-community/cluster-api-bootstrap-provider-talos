@@ -821,3 +821,16 @@ func TestInstallImageReadsTheLegacyField(t *testing.T) {
 
 // Reset is not part of an in-place update.
 func (f *fakeNode) Reset(context.Context) error { return nil }
+
+// The substitution is the one the infrastructure provider makes when it first copies the
+// bootstrap data: every occurrence, and nothing at all while the provider ID is unknown.
+func TestReplaceProviderID(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("provider-id: PROVIDER_ID\nproviderID: PROVIDER_ID\n")
+
+	assert.Equal(t, "provider-id: tinkerbell://ns/hw\nproviderID: tinkerbell://ns/hw\n",
+		string(ReplaceProviderID(data, "tinkerbell://ns/hw")))
+	assert.Equal(t, string(data), string(ReplaceProviderID(data, "")), "no provider ID yet")
+	assert.Equal(t, "a: b\n", string(ReplaceProviderID([]byte("a: b\n"), "tinkerbell://ns/hw")), "no placeholder")
+}

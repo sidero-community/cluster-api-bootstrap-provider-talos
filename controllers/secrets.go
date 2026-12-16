@@ -19,11 +19,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/collections"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
+	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 )
 
 func (r *TalosConfigReconciler) fetchSecret(ctx context.Context, config *bootstrapv1beta1.TalosConfig, secretName string) (*corev1.Secret, error) {
@@ -192,6 +195,19 @@ func (r *TalosConfigReconciler) rewritesBootstrapData(scope *TalosConfigScope) b
 	return r.MachinePoolInPlaceUpdates && scope.ConfigOwner.IsMachinePool()
 }
 
+// ownerProviderID returns the provider ID of the Machine that owns a config, and nothing for a
+// MachinePool: a pool keeps one bootstrap data secret for members that each have a provider ID
+// of their own.
+func ownerProviderID(owner *configowner.ConfigOwner) string {
+	if owner.IsMachinePool() {
+		return ""
+	}
+
+	providerID, _, _ := unstructured.NestedString(owner.Object, "spec", "providerID") //nolint:errcheck
+
+	return providerID
+}
+
 // writeBootstrapData creates a new secret with the data passed in as input
 // writeBootstrapData persists the rendered machine configuration for a Machine.
 //
@@ -208,6 +224,11 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 	dataSecretName := ownerName + "-bootstrap-data"
 
 	r.Log.Info("handling bootstrap data for ", "owner", ownerName)
+
+	// A Machine that already has its provider ID, which is any Machine being updated in place,
+	// gets the secret with it in place of the placeholder. At first provisioning there is none
+	// yet, and the placeholder is left for the infrastructure provider to replace.
+	data = inplace.ReplaceProviderID(data, ownerProviderID(scope.ConfigOwner))
 
 	existing, err := r.fetchSecret(ctx, scope.Config, dataSecretName)
 	if err == nil {

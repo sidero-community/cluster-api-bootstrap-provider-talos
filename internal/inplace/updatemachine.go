@@ -459,7 +459,22 @@ func WithProviderID(data []byte, machine *clusterv1.Machine) ([]byte, error) {
 		return nil, fmt.Errorf("bootstrap data carries the %s placeholder but Machine %s/%s has no spec.providerID", providerIDPlaceholder, machine.Namespace, machine.Name)
 	}
 
-	return bytes.ReplaceAll(data, []byte(providerIDPlaceholder), []byte(machine.Spec.ProviderID)), nil
+	return ReplaceProviderID(data, machine.Spec.ProviderID), nil
+}
+
+// ReplaceProviderID replaces providerIDPlaceholder in data with providerID.
+//
+// It is the substitution itself, without WithProviderID's refusal of a placeholder that has
+// no provider ID to take its place: the bootstrap data secret is corrected with it once the
+// Machine has a provider ID, and until then it keeps the placeholder for the infrastructure
+// provider to replace. An empty providerID, and data without the placeholder, return data as
+// it is.
+func ReplaceProviderID(data []byte, providerID string) []byte {
+	if providerID == "" || !bytes.Contains(data, []byte(providerIDPlaceholder)) {
+		return data
+	}
+
+	return bytes.ReplaceAll(data, []byte(providerIDPlaceholder), []byte(providerID))
 }
 
 // desiredConfigHash recomputes, from the desired objects in the hook request, the hash CABPT
