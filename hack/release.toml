@@ -61,7 +61,31 @@ running machine. The in-place allowlist now covers both, and changing them no lo
 machines out.
 """
 
-[notes.d-deps]
+[notes.d-maintenance-mode]
+    title = "Nodes in maintenance mode"
+    description = """\
+A Talos node that lost its machine configuration, through a reset or a wiped STATE partition,
+waits in maintenance mode, and nothing in Cluster API said so: the Machine only showed a Node
+that was missing or not Ready.
+
+The provider now reports it. A Machine that has an address and no Ready Node is checked once a
+minute: a connection to its Talos API port, then a call with the cluster's talosconfig, and only
+when that fails an unauthenticated call to see whether the node is in maintenance mode. Such a
+node gets `NodeConfigured=False` with reason `MaintenanceMode` on its TalosConfig, which Cluster
+API shows on the Machine as `BootstrapConfigReady=False`, with a message naming the address and
+the way out. Nothing is written to the node, and the condition goes away once the node is
+configured again. MachinePools are not checked. `--enable-maintenance-mode-detection=false`
+turns the check off.
+
+The way out is to apply the Machine's bootstrap data secret with `talosctl apply-config
+--insecure`, or to replace the Machine. So that the secret can be applied as it is, it now
+carries the Machine's provider ID instead of the `PROVIDER_ID` placeholder as soon as the
+Machine has one. Before, only the copy the infrastructure provider handed to the machine had the
+placeholder replaced. A MachinePool's shared secret keeps the placeholder, as each member has a
+provider ID of its own.
+"""
+
+[notes.e-deps]
     title = "Dependencies"
     description = """\
 No dependency updates.

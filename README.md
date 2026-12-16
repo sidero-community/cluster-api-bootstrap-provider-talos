@@ -274,6 +274,7 @@ As part of its operation, CABPT sets a number of Conditions on the `TalosConfig/
 
 - `DataSecretAvailable`: CABPT generated machine configuration in `<machine>-bootstrap-data` Secret, CABPT unblocks infrastructure provider to boot the `Machine`.
 - `ClientConfigAvailableCondition`: CABPT generated Talos client configuration in `<cluster>-talosconfig` Secret.
+- `NodeConfigured`: present only while the `Machine`'s node sits in Talos maintenance mode, and then `False` with reason `MaintenanceMode`; see [Nodes in maintenance mode](#nodes-in-maintenance-mode).
 
 ```shell
 $ kubectl describe talosconfig talosconfig-cp-0
@@ -304,6 +305,70 @@ Status:
 ```
 
 These statuses are also presented in the `clusterctl describe cluster --show-conditions all` output.
+
+### Nodes in maintenance mode
+
+A Talos node that has no machine configuration waits in maintenance mode.
+A provisioned machine gets there when its configuration is lost, for instance through a reset or a wiped STATE partition, and it does not leave by itself: someone has to apply a configuration or provision it again.
+
+CABPT reports such a node on the `TalosConfig` as `NodeConfigured=False` with reason `MaintenanceMode`, which also turns the config's `Ready` condition `False`.
+Cluster API copies that onto the `Machine`, which shows `BootstrapConfigReady=False` and `Ready=False` with a message that names the address and the way out:
+
+```text
+Talos at 10.1.40.32 is in maintenance mode: it has no machine configuration. Apply Secret worker-abc-bootstrap-data (key "value") with talosctl apply-config --insecure, or delete the Machine to re-provision it.
+```
+
+CABPT only reports. It writes nothing to the node.
+
+It looks at a `Machine` that has an address and no Ready Node, once a minute, and the maintenance check is its last resort:
+
+1. it connects to the Talos API port (50000) of the `Machine`'s addresses; a node that cannot be reached is not reported;
+2. it calls the Talos API with the cluster's `talosconfig`; a node that answers is configured and is not reported;
+3. only then it calls the Talos API without credentials, the way `talosctl --insecure` does, and reports the node when it answers as a node in maintenance mode.
+
+The condition is removed as soon as one of these no longer holds, when the Node turns Ready, and when the `Machine` is deleted.
+
+To give the node its configuration back, apply the `Machine`'s bootstrap data:
+
+```shell
+kubectl get secret <machine>-bootstrap-data -o jsonpath='{.data.value}' | base64 -d \
+  | talosctl apply-config --insecure --nodes <address> --file /dev/stdin
+```
+
+The Secret carries the `Machine`'s provider ID once the `Machine` has one, instead of the `PROVIDER_ID` placeholder it is rendered with, so it is applied as it is.
+
+The alternative is to delete the `Machine` and let its owner provision a new one.
+A `MachineHealthCheck` does that without anyone watching, through the Node: a node that lost its configuration stops reporting, and one that never had a configuration never registers.
+
+```yaml
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: MachineHealthCheck
+metadata:
+  name: workers
+spec:
+  clusterName: my-cluster
+  selector:
+    matchLabels:
+      cluster.x-k8s.io/deployment-name: workers
+  checks:
+    nodeStartupTimeoutSeconds: 1200
+    unhealthyNodeConditions:
+      - type: Ready
+        status: Unknown
+        timeoutSeconds: 600
+      - type: Ready
+        status: "False"
+        timeoutSeconds: 600
+```
+
+What it does not cover:
+
+- CABPT does not verify that what answers at the `Machine`'s address is that machine. The message names the address so that you can.
+- A node booted with `talos.config=<url>` that cannot fetch its configuration keeps retrying and never enters maintenance mode. It has no API to ask and is not reported.
+- A `Machine` whose [in-place update](docs/in-place-updates.md) is in progress is not checked until the update ends. The update fails against such a node, and what was reported before it started stays.
+- `MachinePool` members are not checked, and a pool's one Secret keeps the `PROVIDER_ID` placeholder, because each member has a provider ID of its own.
+
+Start the manager with `--enable-maintenance-mode-detection=false` to probe no node and remove the condition.
 
 ### Limitations
 
