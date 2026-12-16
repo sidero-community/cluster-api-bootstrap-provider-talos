@@ -139,6 +139,7 @@ func newResetFixture(t *testing.T, opts ...resetOption) *resetFixture {
 			Initialization: bootstrapv1beta1.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
 			DataSecretName: "machine-1-bootstrap-data",
 			ImageFactory:   &bootstrapv1beta1.ImageFactoryStatus{TalosVersion: resetVersion, InstallerImage: resetImage},
+			Conditions:     []metav1.Condition{notPaused()},
 		},
 	}
 

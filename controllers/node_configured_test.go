@@ -50,7 +50,7 @@ func withResetOnDelete() readyOption {
 func withoutRenderedConfig() readyOption {
 	return func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
 		machine.Spec.Bootstrap.DataSecretName = nil
-		config.Status = bootstrapv1beta1.TalosConfigStatus{}
+		config.Status = bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}}
 		secret.Name = ""
 	}
 }

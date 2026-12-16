@@ -57,7 +57,8 @@ func newImageFactoryFixture(t *testing.T, spec bootstrapv1beta1.TalosConfigSpec,
 				Name: owner, Namespace: testNamespace,
 				OwnerReferences: []metav1.OwnerReference{{APIVersion: capiv1.GroupVersion.String(), Kind: "Machine", Name: owner, UID: "owner-uid"}},
 			},
-			Spec: spec,
+			Spec:   spec,
+			Status: bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
 		},
 	}
 

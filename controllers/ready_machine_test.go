@@ -97,6 +97,7 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 		Status: bootstrapv1beta1.TalosConfigStatus{
 			Initialization: bootstrapv1beta1.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
 			DataSecretName: bootstrapSecretName,
+			Conditions:     []metav1.Condition{notPaused()},
 		},
 	}
 

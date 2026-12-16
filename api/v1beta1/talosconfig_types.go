@@ -169,7 +169,8 @@ type TalosConfigStatus struct {
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
 	// Conditions represents the observations of a TalosConfig's current state.
-	// Known condition types are Ready, DataSecretAvailable, ClientConfigAvailable.
+	// Known condition types are Ready, DataSecretAvailable, ClientConfigAvailable, ImageFactoryResolved,
+	// NodeConfigured, MachinePoolInPlaceUpdate and Paused.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

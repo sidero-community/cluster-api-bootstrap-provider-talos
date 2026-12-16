@@ -256,6 +256,7 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 			TalosVersion:     "v1.11",
 			StrategicPatches: opts.strategicPatches,
 		},
+		Status: bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
 	})
 
 	for name, address := range opts.poolMachines {
