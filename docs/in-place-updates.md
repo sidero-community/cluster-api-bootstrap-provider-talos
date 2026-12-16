@@ -130,6 +130,20 @@ serving certificate and **the manager exits at startup if it is missing**. Equal
    cannot start on therefore stops at the first machine.
 6. When the extension reports completion, Cluster API clears the annotations.
 
+What the Machine's `Updating` condition shows while this runs, from Cluster API v1.15 on:
+
+| Reason | What happened | When it is tried again |
+| ------ | ------------- | ---------------------- |
+| `InPlaceUpdating` | the update is under way: waiting for the secret, the node, a reboot, the kube-apiserver | 10 to 30 seconds |
+| `InPlaceUpdateFailed` | the node refused the configuration | 1 minute |
+| `InPlaceUpdateFailed` | the Talos upgrade failed, a drain that ran into a disruption budget included | 5 minutes, and the upgrade starts over |
+| `InternalError` | the extension could not serve the call: an object it could not read, a workload cluster it could not reach | with exponential backoff |
+
+The message names the step and points at the CABPT logs; the error itself is only logged, to
+keep what it may quote out of the Machine. A Cluster API before v1.15 does not know the
+`updateStatus` the extension answers with, and shows a failed update as one still in progress,
+with the same message.
+
 Control plane machines are updated **one at a time**, only while etcd is healthy across the
 whole control plane, because an in-place upgrade reboots the node, and only while the control
 plane components on the other machines are ready.

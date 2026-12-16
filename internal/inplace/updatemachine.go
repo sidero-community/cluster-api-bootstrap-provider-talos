@@ -36,6 +36,16 @@ const (
 	// Talos decided needed a reboot, or after an upgrade.
 	waitForRebootSeconds = 30
 
+	// retryFailedApplySeconds is how long Cluster API waits before it calls again after the
+	// node refused the configuration. Applying costs nothing, and the secret may have been
+	// rendered anew in the meantime.
+	retryFailedApplySeconds = 60
+
+	// retryFailedUpgradeSeconds is how long it waits after a Talos upgrade failed. The next
+	// call starts the upgrade over, which pulls and installs the image again, so it is not
+	// tried in a hurry.
+	retryFailedUpgradeSeconds = 300
+
 	// deletionPollInterval is how often a running Talos upgrade checks whether its Machine is
 	// being deleted.
 	deletionPollInterval = 15 * time.Second
@@ -45,7 +55,10 @@ const (
 //
 // Cluster API calls this repeatedly until it reports completion, so every step observes the
 // node's actual state and acts only on a difference. Returning Success with a non-zero
-// RetryAfterSeconds means "still working"; Success with zero means done.
+// RetryAfterSeconds means "still working"; Success with zero means done. Those two leave
+// updateStatus to its defaults, InProgress and Completed. An update the node did not take is
+// Success with updateStatus Failed, and status Failure is kept for a call that could not be
+// served at all.
 //
 // On a control plane machine, done also means that the node's kube-apiserver has absorbed the
 // configuration: Talos restarts it on its own when the configuration changes what it runs with,
@@ -164,7 +177,7 @@ func (h *Handler) DoUpdateMachine(ctx context.Context, req *runtimehooksv1.Updat
 	// recorded before any upgrade is triggered, and so config-only changes settle without a
 	// reboot wherever Talos allows it.
 	if err := node.ApplyConfig(ctx, desiredConfig); err != nil {
-		respondRetryFailure(&resp.CommonRetryResponse, "failed to apply machine configuration", err, log)
+		respondUpdateFailed(resp, "failed to apply machine configuration", err, retryFailedApplySeconds, log)
 
 		return
 	}
@@ -261,7 +274,7 @@ func (h *Handler) continueUpgrade(ctx context.Context, log logr.Logger, resp *ru
 		log.Info("upgrading Talos in place through the machine service", "image", target.image, "running", target.running)
 
 		if err := node.LegacyUpgrade(ctx, target.image); err != nil {
-			respondRetryFailure(&resp.CommonRetryResponse, "failed to upgrade Talos", err, log)
+			respondUpdateFailed(resp, "failed to upgrade Talos", err, retryFailedUpgradeSeconds, log)
 
 			return
 		}
@@ -295,7 +308,7 @@ func (h *Handler) continueUpgrade(ctx context.Context, log logr.Logger, resp *ru
 		respondRetry(resp, fmt.Sprintf("upgrading Talos to %s", target.image))
 	case current.err != nil:
 		h.upgrades.forget(target.machine)
-		respondRetryFailure(&resp.CommonRetryResponse, "failed to upgrade Talos", current.err, log)
+		respondUpdateFailed(resp, "failed to upgrade Talos", current.err, retryFailedUpgradeSeconds, log)
 	case current.done && time.Since(current.started) > upgradeTimeout:
 		// The install finished long ago and the node never came back on the new version.
 		log.Info("the node did not come back on the new version, restarting the upgrade", "image", target.image)

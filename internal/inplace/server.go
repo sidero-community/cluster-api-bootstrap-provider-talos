@@ -128,17 +128,38 @@ func respondFailure(resp *runtimehooksv1.CommonResponse, message string, err err
 	resp.Message = message + ": see the bootstrap provider logs for details"
 }
 
-// respondRetryFailure records a hook failure on a retry-capable response.
+// respondRetryFailure records a call the handler could not serve on a retry-capable response:
+// an object it could not read, a workload cluster it could not reach.
 //
-// In-place update failures are deliberately terminal rather than falling back to a rolling
-// replacement: once the owning controller has stamped the in-place annotation Cluster API is
-// committed to this path, so a failure has to be visible.
+// Cluster API takes status Failure for an unexpected error, reports it on the Machine as an
+// internal error and calls again with exponential backoff. An update the node did not take is
+// not that, see respondUpdateFailed.
 func respondRetryFailure(resp *runtimehooksv1.CommonRetryResponse, message string, err error, log logr.Logger) {
 	log.Error(err, message)
 
 	resp.Status = runtimehooksv1.ResponseStatusFailure
 	resp.Message = message + ": see the bootstrap provider logs for details"
 	resp.RetryAfterSeconds = 0
+}
+
+// respondUpdateFailed records an update the node did not take: a configuration it refused, an
+// upgrade that did not go through. The call itself went well, so the status is Success, and
+// the outcome is in updateStatus, which Cluster API reports on the Machine as a failed in-place
+// update and tries again after retryAfterSeconds.
+//
+// In-place update failures are deliberately terminal rather than falling back to a rolling
+// replacement: once the owning controller has stamped the in-place annotation Cluster API is
+// committed to this path, so a failure has to be visible.
+//
+// A Cluster API before v1.15 does not know updateStatus and reads the response as an update
+// still in progress, with the same message and the same retry.
+func respondUpdateFailed(resp *runtimehooksv1.UpdateMachineResponse, message string, err error, retryAfterSeconds int32, log logr.Logger) {
+	log.Error(err, message)
+
+	resp.Status = runtimehooksv1.ResponseStatusSuccess
+	resp.UpdateStatus = runtimehooksv1.MachineUpdateStatusFailed
+	resp.Message = message + ": see the bootstrap provider logs for details"
+	resp.RetryAfterSeconds = retryAfterSeconds
 }
 
 // remarshalInto converts a decoded generic value into a typed struct.

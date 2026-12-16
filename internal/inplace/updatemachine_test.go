@@ -64,8 +64,10 @@ type fakeNode struct {
 	upgrades       []string
 	legacyUpgrades []string
 
-	versionErr error
-	upgradeErr error
+	versionErr       error
+	applyErr         error
+	upgradeErr       error
+	legacyUpgradeErr error
 
 	// blockUpgrades makes Upgrade wait for its context to end, as a real install stream
 	// would, and record why it ended.
@@ -100,6 +102,10 @@ func (f *fakeNode) upgradesSeen() []string {
 }
 
 func (f *fakeNode) ApplyConfig(_ context.Context, data []byte) error {
+	if f.applyErr != nil {
+		return f.applyErr
+	}
+
 	f.applied = append(f.applied, data)
 
 	return nil
@@ -160,7 +166,7 @@ func (f *fakeNode) setAPIServer(state APIServerState) {
 func (f *fakeNode) LegacyUpgrade(_ context.Context, image string) error {
 	f.legacyUpgrades = append(f.legacyUpgrades, image)
 
-	return nil
+	return f.legacyUpgradeErr
 }
 
 func (f *fakeNode) Close() error { return nil }
@@ -645,8 +651,7 @@ func TestUpdateMachine_FailsTheUpgradeAndUncordonsWhenTheDrainFails(t *testing.T
 
 	resp := &runtimehooksv1.UpdateMachineResponse{}
 	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
-	assert.Equal(t, runtimehooksv1.ResponseStatusFailure, resp.Status)
-	assert.Contains(t, resp.Message, "failed to upgrade Talos")
+	assertUpdateFailed(t, resp, "failed to upgrade Talos", 300)
 
 	_, uncordoned := f.drainer.seen()
 	assert.Equal(t, []string{"node-1"}, uncordoned, "a failed drain does not leave the node cordoned")
@@ -670,14 +675,54 @@ func TestUpdateMachine_ReportsAFailedLifecycleUpgradeOnceThenRetries(t *testing.
 
 	resp = &runtimehooksv1.UpdateMachineResponse{}
 	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
-	assert.Equal(t, runtimehooksv1.ResponseStatusFailure, resp.Status)
-	assert.Contains(t, resp.Message, "failed to upgrade Talos")
+	assertUpdateFailed(t, resp, "failed to upgrade Talos", 300)
 
 	// The failure was surfaced once; the next call starts the sequence over.
 	resp = &runtimehooksv1.UpdateMachineResponse{}
 	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
 	assert.Equal(t, runtimehooksv1.ResponseStatusSuccess, resp.Status, resp.Message)
 	require.Eventually(t, func() bool { return len(f.node.upgradesSeen()) == 2 }, time.Second, 10*time.Millisecond)
+}
+
+// assertUpdateFailed holds for an update the node did not take. Since Cluster API v1.15 that
+// is a call that went well and an update that did not: status Failure is kept for a call the
+// handler could not serve, which Cluster API treats as an unexpected error.
+func assertUpdateFailed(t *testing.T, resp *runtimehooksv1.UpdateMachineResponse, message string, retryAfterSeconds int32) {
+	t.Helper()
+
+	assert.Equal(t, runtimehooksv1.ResponseStatusSuccess, resp.Status)
+	assert.Equal(t, runtimehooksv1.MachineUpdateStatusFailed, resp.UpdateStatus)
+	assert.Equal(t, retryAfterSeconds, resp.RetryAfterSeconds)
+	assert.Contains(t, resp.Message, message)
+}
+
+// A configuration the node refuses is a failed update, tried again soon: applying costs
+// nothing, and the next rendering of the spec may be the one the node takes.
+func TestUpdateMachine_ReportsARefusedConfigurationAsAFailedUpdate(t *testing.T) {
+	t.Parallel()
+
+	f := newUpdateFixture(t, "v1.13.0", "ghcr.io/siderolabs/installer:v1.13.0", freshHash(t), "")
+	f.node.applyErr = errors.New("rpc error: code = InvalidArgument desc = configuration validation failed")
+
+	resp := &runtimehooksv1.UpdateMachineResponse{}
+	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
+
+	assertUpdateFailed(t, resp, "failed to apply machine configuration", 60)
+	assert.NotContains(t, resp.Message, "InvalidArgument", "the error itself stays in the logs")
+}
+
+// A node before Talos 1.13 is asked to upgrade itself; a request it refuses is a failed
+// update as well, and like every upgrade it is not tried again in a hurry.
+func TestUpdateMachine_ReportsARefusedLegacyUpgradeAsAFailedUpdate(t *testing.T) {
+	t.Parallel()
+
+	f := newUpdateFixture(t, "v1.12.0", "ghcr.io/siderolabs/installer:v1.12.1", freshHash(t), "")
+	f.node.legacyUpgradeErr = errors.New("rpc error: code = FailedPrecondition desc = upgrade is locked")
+
+	resp := &runtimehooksv1.UpdateMachineResponse{}
+	f.handler.DoUpdateMachine(context.Background(), f.request, resp)
+
+	assertUpdateFailed(t, resp, "failed to upgrade Talos", 300)
 }
 
 func TestImageTag(t *testing.T) {
