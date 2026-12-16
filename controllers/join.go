@@ -21,7 +21,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/types/k8s"
 	"gopkg.in/yaml.v3"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
 )
 
@@ -54,7 +54,7 @@ func joinID(owner *configowner.ConfigOwner) string {
 
 // hasJoinToken reports whether the owner of config joins with a bootstrap token of its own.
 // Members of a MachinePool share one rendered configuration, so they keep the cluster's.
-func hasJoinToken(config *bootstrapv1beta1.TalosConfig, ownerIsMachinePool bool) bool {
+func hasJoinToken(config *bootstrapv1beta2.TalosConfig, ownerIsMachinePool bool) bool {
 	return config.Spec.RestrictJoin && config.Spec.GenerateType == joinTokenWorkerType && !ownerIsMachinePool
 }
 

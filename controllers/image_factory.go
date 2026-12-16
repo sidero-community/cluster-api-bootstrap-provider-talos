@@ -20,7 +20,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/cluster-api/util/conditions"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/imagefactory"
 )
 
@@ -45,15 +45,15 @@ func imageFactoryReason(err error) string {
 		return ife.Reason
 	}
 
-	return bootstrapv1beta1.ImageFactoryUnavailableReason
+	return bootstrapv1beta2.ImageFactoryUnavailableReason
 }
 
 // imageFactoryInputs hashes everything that determines the resolved image: the requested
 // version and the schematic block. Encoding is JSON of a fixed-order struct, so it is stable.
-func imageFactoryInputs(spec bootstrapv1beta1.TalosConfigSpec) string {
+func imageFactoryInputs(spec bootstrapv1beta2.TalosConfigSpec) string {
 	encoded, _ := json.Marshal(struct { //nolint:errchkjson // the struct holds only strings and slices
 		TalosVersion string                             `json:"talosVersion"`
-		ImageFactory *bootstrapv1beta1.ImageFactorySpec `json:"imageFactory"`
+		ImageFactory *bootstrapv1beta2.ImageFactorySpec `json:"imageFactory"`
 	}{TalosVersion: spec.TalosVersion, ImageFactory: spec.ImageFactory})
 
 	sum := sha256.Sum256(encoded)
@@ -63,7 +63,7 @@ func imageFactoryInputs(spec bootstrapv1beta1.TalosConfigSpec) string {
 
 // schematicFromSpec builds the Factory schematic: extensions trimmed, deduplicated and
 // sorted so identical specs yield identical bodies.
-func schematicFromSpec(spec *bootstrapv1beta1.ImageFactorySpec) imagefactory.Schematic {
+func schematicFromSpec(spec *bootstrapv1beta2.ImageFactorySpec) imagefactory.Schematic {
 	seen := map[string]bool{}
 
 	var extensions []string
@@ -104,7 +104,7 @@ func resolveTalosVersion(ctx context.Context, api imagefactory.API, raw string) 
 
 	if !bareTalosMinor.MatchString(raw) {
 		return "", &imageFactoryError{
-			Reason: bootstrapv1beta1.ImageFactoryInvalidSpecReason,
+			Reason: bootstrapv1beta2.ImageFactoryInvalidSpecReason,
 			Err:    fmt.Errorf("talosVersion %q must be a full version (v1.14.2) or a minor (v1.14) to build an installer image", raw),
 		}
 	}
@@ -134,7 +134,7 @@ func resolveTalosVersion(ctx context.Context, api imagefactory.API, raw string) 
 
 	if best == "" {
 		return "", &imageFactoryError{
-			Reason: bootstrapv1beta1.ImageFactoryNoReleasedPatchReason,
+			Reason: bootstrapv1beta2.ImageFactoryNoReleasedPatchReason,
 			Err:    fmt.Errorf("the Image Factory serves no released patch of %s", raw),
 		}
 	}
@@ -145,7 +145,7 @@ func resolveTalosVersion(ctx context.Context, api imagefactory.API, raw string) 
 // resolveImageFactory turns spec.imageFactory into the status block holding the installer
 // image. It returns (nil, nil) when the spec has no block, reuses current while its
 // observedInputs match the spec, and otherwise resolves against the Factory.
-func resolveImageFactory(ctx context.Context, api imagefactory.API, spec bootstrapv1beta1.TalosConfigSpec, current *bootstrapv1beta1.ImageFactoryStatus) (*bootstrapv1beta1.ImageFactoryStatus, error) {
+func resolveImageFactory(ctx context.Context, api imagefactory.API, spec bootstrapv1beta2.TalosConfigSpec, current *bootstrapv1beta2.ImageFactoryStatus) (*bootstrapv1beta2.ImageFactoryStatus, error) {
 	if spec.ImageFactory == nil {
 		return nil, nil //nolint:nilnil // no block means nothing to resolve, by contract
 	}
@@ -179,7 +179,7 @@ func resolveImageFactory(ctx context.Context, api imagefactory.API, spec bootstr
 		for _, name := range want {
 			if !offered[name] {
 				return nil, &imageFactoryError{
-					Reason: bootstrapv1beta1.ImageFactoryUnknownExtensionReason,
+					Reason: bootstrapv1beta2.ImageFactoryUnknownExtensionReason,
 					Err:    fmt.Errorf("extension %q is not offered by the Image Factory for Talos %s", name, version),
 				}
 			}
@@ -191,7 +191,7 @@ func resolveImageFactory(ctx context.Context, api imagefactory.API, spec bootstr
 		return nil, err
 	}
 
-	return &bootstrapv1beta1.ImageFactoryStatus{
+	return &bootstrapv1beta2.ImageFactoryStatus{
 		TalosVersion:   version,
 		SchematicID:    id,
 		InstallerImage: api.InstallerImage(id, version),
@@ -202,10 +202,10 @@ func resolveImageFactory(ctx context.Context, api imagefactory.API, spec bootstr
 // resolveInstallerImage resolves spec.imageFactory for config, records the result and the
 // ImageFactoryResolved condition on it, and returns the installer image to render. A config
 // without the block returns "" and carries neither status nor condition.
-func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, config *bootstrapv1beta1.TalosConfig) (string, error) {
+func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, config *bootstrapv1beta2.TalosConfig) (string, error) {
 	if config.Spec.ImageFactory == nil {
 		config.Status.ImageFactory = nil
-		meta.RemoveStatusCondition(&config.Status.Conditions, bootstrapv1beta1.ImageFactoryResolvedCondition)
+		meta.RemoveStatusCondition(&config.Status.Conditions, bootstrapv1beta2.ImageFactoryResolvedCondition)
 
 		return "", nil
 	}
@@ -213,9 +213,9 @@ func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, confi
 	if r.ImageFactory == nil {
 		err := errors.New("spec.imageFactory is set but the controller has no Image Factory client; set --image-factory-url")
 		conditions.Set(config, metav1.Condition{
-			Type:    bootstrapv1beta1.ImageFactoryResolvedCondition,
+			Type:    bootstrapv1beta2.ImageFactoryResolvedCondition,
 			Status:  metav1.ConditionFalse,
-			Reason:  bootstrapv1beta1.ImageFactoryUnavailableReason,
+			Reason:  bootstrapv1beta2.ImageFactoryUnavailableReason,
 			Message: err.Error(),
 		})
 
@@ -225,7 +225,7 @@ func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, confi
 	status, err := resolveImageFactory(ctx, r.ImageFactory, config.Spec, config.Status.ImageFactory)
 	if err != nil {
 		conditions.Set(config, metav1.Condition{
-			Type:    bootstrapv1beta1.ImageFactoryResolvedCondition,
+			Type:    bootstrapv1beta2.ImageFactoryResolvedCondition,
 			Status:  metav1.ConditionFalse,
 			Reason:  imageFactoryReason(err),
 			Message: err.Error(),
@@ -236,9 +236,9 @@ func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, confi
 
 	config.Status.ImageFactory = status
 	conditions.Set(config, metav1.Condition{
-		Type:    bootstrapv1beta1.ImageFactoryResolvedCondition,
+		Type:    bootstrapv1beta2.ImageFactoryResolvedCondition,
 		Status:  metav1.ConditionTrue,
-		Reason:  bootstrapv1beta1.ImageFactoryResolvedReason,
+		Reason:  bootstrapv1beta2.ImageFactoryResolvedReason,
 		Message: status.InstallerImage,
 	})
 
@@ -246,7 +246,7 @@ func (r *TalosConfigReconciler) resolveInstallerImage(ctx context.Context, confi
 }
 
 // installerImageFromStatus returns the installer image the last resolution recorded, or "".
-func installerImageFromStatus(config *bootstrapv1beta1.TalosConfig) string {
+func installerImageFromStatus(config *bootstrapv1beta2.TalosConfig) string {
 	if config.Status.ImageFactory == nil {
 		return ""
 	}

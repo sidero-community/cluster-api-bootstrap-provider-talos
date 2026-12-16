@@ -19,7 +19,7 @@ import (
 
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
 )
 
@@ -33,7 +33,7 @@ func newSecretsScope(t *testing.T, inPlace bool, existing *corev1.Secret) (*Talo
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	builder := fake.NewClientBuilder().WithScheme(scheme)
 	if existing != nil {
@@ -45,13 +45,13 @@ func newSecretsScope(t *testing.T, inPlace bool, existing *corev1.Secret) (*Talo
 		annotations[capiv1.UpdateInProgressAnnotation] = ""
 	}
 
-	config := &bootstrapv1beta1.TalosConfig{
+	config := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        "machine-1",
 			Namespace:   "default",
 			Annotations: annotations,
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker"},
+		Spec: bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker"},
 	}
 
 	machine := &capiv1.Machine{
@@ -86,7 +86,7 @@ func existingSecret(data, hash string) *corev1.Secret {
 	}
 
 	if hash != "" {
-		secret.Annotations = map[string]string{bootstrapv1beta1.InPlaceConfigHashAnnotation: hash}
+		secret.Annotations = map[string]string{bootstrapv1beta2.InPlaceConfigHashAnnotation: hash}
 	}
 
 	return secret
@@ -112,7 +112,7 @@ func TestWriteBootstrapData_CreatesSecretWithHash(t *testing.T) {
 
 	secret := readSecret(t, r, scope)
 	assert.Equal(t, "config-v1", string(secret.Data["value"]))
-	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation])
 }
 
 // Bootstrap data is immutable for the life of a Machine outside an in-place update.
@@ -126,7 +126,7 @@ func TestWriteBootstrapData_LeavesExistingSecretAlone(t *testing.T) {
 
 	secret := readSecret(t, r, scope)
 	assert.Equal(t, "config-v1", string(secret.Data["value"]), "must not rewrite outside an in-place update")
-	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation])
 }
 
 func TestWriteBootstrapData_RegeneratesDuringInPlaceUpdate(t *testing.T) {
@@ -139,7 +139,7 @@ func TestWriteBootstrapData_RegeneratesDuringInPlaceUpdate(t *testing.T) {
 
 	secret := readSecret(t, r, scope)
 	assert.Equal(t, "config-v2", string(secret.Data["value"]))
-	assert.Equal(t, "hash-2", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation],
+	assert.Equal(t, "hash-2", secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation],
 		"the new hash is what tells the extension the secret is fresh")
 }
 
@@ -170,14 +170,14 @@ func TestWriteBootstrapData_RecordsTheInstallerImage(t *testing.T) {
 	_, err := r.writeBootstrapData(context.Background(), scope, []byte("config-v1"), "hash-1", image)
 	require.NoError(t, err)
 
-	assert.Equal(t, image, readSecret(t, r, scope).Annotations[bootstrapv1beta1.InstallerImageAnnotation])
+	assert.Equal(t, image, readSecret(t, r, scope).Annotations[bootstrapv1beta2.InstallerImageAnnotation])
 }
 
 func TestWriteBootstrapData_RewriteUpdatesTheInstallerImage(t *testing.T) {
 	t.Parallel()
 
 	existing := existingSecret("config-v1", "hash-1")
-	existing.Annotations[bootstrapv1beta1.InstallerImageAnnotation] = "factory.talos.dev/metal-installer/abc:v1.14.3"
+	existing.Annotations[bootstrapv1beta2.InstallerImageAnnotation] = "factory.talos.dev/metal-installer/abc:v1.14.3"
 
 	r, scope := newSecretsScope(t, true, existing)
 
@@ -185,13 +185,13 @@ func TestWriteBootstrapData_RewriteUpdatesTheInstallerImage(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "factory.talos.dev/metal-installer/abc:v1.14.4",
-		readSecret(t, r, scope).Annotations[bootstrapv1beta1.InstallerImageAnnotation])
+		readSecret(t, r, scope).Annotations[bootstrapv1beta2.InstallerImageAnnotation])
 
 	// A configuration that no longer names an image must not keep advertising the old one.
 	_, err = r.writeBootstrapData(context.Background(), scope, []byte("config-v3"), "hash-3", "")
 	require.NoError(t, err)
 
-	assert.NotContains(t, readSecret(t, r, scope).Annotations, bootstrapv1beta1.InstallerImageAnnotation)
+	assert.NotContains(t, readSecret(t, r, scope).Annotations, bootstrapv1beta2.InstallerImageAnnotation)
 }
 
 const (
@@ -219,7 +219,7 @@ func TestWriteBootstrapData_SubstitutesAKnownProviderID(t *testing.T) {
 
 	secret := readSecret(t, r, scope)
 	assert.Equal(t, "providerID: tinkerbell://default/hw-1\n", string(secret.Data["value"]))
-	assert.Equal(t, "new", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+	assert.Equal(t, "new", secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation])
 }
 
 // At first provisioning the Machine has no provider ID: the placeholder is left for the

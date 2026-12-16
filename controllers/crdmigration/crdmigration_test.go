@@ -29,7 +29,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/yaml"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/controllers/crdmigration"
 )
 
@@ -66,7 +66,7 @@ func configByCRDName(t *testing.T) map[string]crdmigrator.ByObjectConfig {
 	t.Helper()
 
 	scheme := runtime.NewScheme()
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	byName := map[string]crdmigrator.ByObjectConfig{}
 
@@ -184,7 +184,7 @@ func setStorageVersion(crd *apiextensionsv1.CustomResourceDefinition, version st
 }
 
 // TestMigratorRewritesObjectsStoredInAnOldVersion runs the migrator against a real API server
-// that holds a TalosConfigTemplate written while v1alpha3 was the storage version. It needs
+// that holds a TalosConfigTemplate written while v1beta1 was the storage version. It needs
 // envtest's binaries (KUBEBUILDER_ASSETS), and is skipped without them.
 func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
@@ -196,7 +196,7 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	crds := providerCRDs(t)
 	for _, crd := range crds {
 		if crd.Name == templateCRD {
-			setStorageVersion(crd, "v1alpha3")
+			setStorageVersion(crd, "v1beta1")
 		}
 	}
 
@@ -214,29 +214,29 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, clientgoscheme.AddToScheme(scheme))
 	require.NoError(t, apiextensionsv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	c, err := client.New(cfg, client.Options{Scheme: scheme})
 	require.NoError(t, err)
 
-	// Written while v1alpha3 is the storage version, so it is in etcd as v1alpha3.
+	// Written while v1beta1 is the storage version, so it is in etcd as v1beta1.
 	template := &unstructured.Unstructured{}
-	template.SetAPIVersion(bootstrapv1beta1.GroupVersion.Group + "/v1alpha3")
+	template.SetAPIVersion(bootstrapv1beta2.GroupVersion.Group + "/v1beta1")
 	template.SetKind("TalosConfigTemplate")
 	template.SetNamespace(metav1.NamespaceDefault)
 	template.SetName("workers")
 	require.NoError(t, unstructured.SetNestedField(template.Object, "worker", "spec", "template", "spec", "generateType"))
 	require.NoError(t, c.Create(ctx, template))
 
-	// What an upgrade of the provider does: v1beta1 becomes the storage version, and the CRD
+	// What an upgrade of the provider does: v1beta2 becomes the storage version, and the CRD
 	// records that objects of both versions may be stored.
 	crd := &apiextensionsv1.CustomResourceDefinition{}
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-	setStorageVersion(crd, "v1beta1")
+	setStorageVersion(crd, "v1beta2")
 	require.NoError(t, c.Update(ctx, crd))
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-		assert.ElementsMatch(collect, []string{"v1alpha3", "v1beta1"}, crd.Status.StoredVersions)
+		assert.ElementsMatch(collect, []string{"v1beta1", "v1beta2"}, crd.Status.StoredVersions)
 	}, 30*time.Second, 200*time.Millisecond)
 
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: "0"}})
@@ -251,7 +251,7 @@ func TestMigratorRewritesObjectsStoredInAnOldVersion(t *testing.T) {
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		require.NoError(collect, c.Get(ctx, client.ObjectKey{Name: templateCRD}, crd))
-		assert.Equal(collect, []string{"v1beta1"}, crd.Status.StoredVersions)
+		assert.Equal(collect, []string{"v1beta2"}, crd.Status.StoredVersions)
 
 		// Every CRD of the provider is looked at, not only the one that had something to migrate.
 		list := &apiextensionsv1.CustomResourceDefinitionList{}

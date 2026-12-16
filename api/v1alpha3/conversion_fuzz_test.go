@@ -15,18 +15,18 @@ import (
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 	"sigs.k8s.io/randfill"
 
-	bsv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bsv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 func TestFuzzyConversion(t *testing.T) {
 	t.Run("for TalosConfig", utilconversion.FuzzTestFunc(utilconversion.FuzzTestFuncInput{
-		Hub:         &bsv1beta1.TalosConfig{},
+		Hub:         &bsv1beta2.TalosConfig{},
 		Spoke:       &TalosConfig{},
 		FuzzerFuncs: []fuzzer.FuzzerFuncs{talosConfigFuzzFuncs},
 	}))
 
 	t.Run("for TalosConfigTemplate", utilconversion.FuzzTestFunc(utilconversion.FuzzTestFuncInput{
-		Hub:         &bsv1beta1.TalosConfigTemplate{},
+		Hub:         &bsv1beta2.TalosConfigTemplate{},
 		Spoke:       &TalosConfigTemplate{},
 		FuzzerFuncs: []fuzzer.FuzzerFuncs{talosConfigTemplateFuzzFuncs},
 	}))
@@ -52,7 +52,7 @@ func fuzzJSON(c randfill.Continue) apiextensions.JSON {
 	return apiextensions.JSON{Raw: []byte(strconv.Quote(c.String(0)))}
 }
 
-func hubConfigPatches(in *bsv1beta1.ConfigPatches, c randfill.Continue) {
+func hubConfigPatches(in *bsv1beta2.ConfigPatches, c randfill.Continue) {
 	c.FillNoCustom(in)
 
 	in.Value = fuzzJSON(c)

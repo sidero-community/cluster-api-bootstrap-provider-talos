@@ -45,7 +45,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/imagefactory"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
@@ -105,7 +105,7 @@ type TalosConfigReconciler struct {
 }
 
 type TalosConfigScope struct {
-	Config      *bootstrapv1beta1.TalosConfig
+	Config      *bootstrapv1beta2.TalosConfig
 	ConfigOwner *configowner.ConfigOwner
 	Cluster     *capiv1.Cluster
 }
@@ -118,7 +118,7 @@ func (r *TalosConfigReconciler) SetupWithManager(ctx context.Context, mgr ctrl.M
 	r.Scheme = mgr.GetScheme()
 
 	b := ctrl.NewControllerManagedBy(mgr).
-		For(&bootstrapv1beta1.TalosConfig{}).
+		For(&bootstrapv1beta2.TalosConfig{}).
 		WithOptions(options).
 		WithEventFilter(predicates.ResourceNotPausedAndHasFilterLabel(r.Scheme, ctrl.LoggerFrom(ctx), r.WatchFilterValue)).
 		Watches(
@@ -168,7 +168,7 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		WithName(fmt.Sprintf("talosconfig=%s", req.Name))
 
 	// Lookup the talosconfig config
-	config := &bootstrapv1beta1.TalosConfig{}
+	config := &bootstrapv1beta2.TalosConfig{}
 	if err := r.Client.Get(ctx, req.NamespacedName, config); err != nil {
 		if apierrors.IsNotFound(err) {
 			return ctrl.Result{}, nil
@@ -192,13 +192,13 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// That mirroring is also why NodeConfigured is in: it is how a node in maintenance mode gets
 		// reported on its Machine. The condition only exists while that state is observed, so it only
 		// counts when it is there; without it Ready is what DataSecretAvailable alone makes it.
-		if err := conditions.SetSummaryCondition(config, config, bootstrapv1beta1.TalosConfigReadyCondition,
+		if err := conditions.SetSummaryCondition(config, config, bootstrapv1beta2.TalosConfigReadyCondition,
 			conditions.ForConditionTypes{
-				bootstrapv1beta1.DataSecretAvailableCondition,
-				bootstrapv1beta1.NodeConfiguredCondition,
+				bootstrapv1beta2.DataSecretAvailableCondition,
+				bootstrapv1beta2.NodeConfiguredCondition,
 			},
 			conditions.IgnoreTypesIfMissing{
-				bootstrapv1beta1.NodeConfiguredCondition,
+				bootstrapv1beta2.NodeConfiguredCondition,
 			},
 		); err != nil {
 			rerr = errors.Join(rerr, err)
@@ -209,11 +209,11 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		patchOpts := []patch.Option{
 			patch.WithOwnedConditions{
 				Conditions: []string{
-					bootstrapv1beta1.TalosConfigReadyCondition,
-					bootstrapv1beta1.DataSecretAvailableCondition,
-					bootstrapv1beta1.ClientConfigAvailableCondition,
-					bootstrapv1beta1.ImageFactoryResolvedCondition,
-					bootstrapv1beta1.NodeConfiguredCondition,
+					bootstrapv1beta2.TalosConfigReadyCondition,
+					bootstrapv1beta2.DataSecretAvailableCondition,
+					bootstrapv1beta2.ClientConfigAvailableCondition,
+					bootstrapv1beta2.ImageFactoryResolvedCondition,
+					bootstrapv1beta2.NodeConfiguredCondition,
 				},
 			},
 		}
@@ -292,7 +292,7 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		if done {
 			// The node check below is not reached any more, and what it last said about the node
 			// of a Machine that is going away is not to outlive it.
-			conditions.Delete(config, bootstrapv1beta1.NodeConfiguredCondition)
+			conditions.Delete(config, bootstrapv1beta2.NodeConfiguredCondition)
 		}
 
 		return result, err
@@ -305,7 +305,7 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	// rendered machine configuration has to be regenerated for the UpdateMachine hook to
 	// apply. The annotation is removed by the core Machine controller once the update
 	// completes, so this falls back to the fast path on its own.
-	if ptr.Deref(config.Status.Initialization.DataSecretCreated, false) && !bootstrapv1beta1.IsInPlaceUpdate(config) {
+	if ptr.Deref(config.Status.Initialization.DataSecretCreated, false) && !bootstrapv1beta2.IsInPlaceUpdate(config) {
 		// A MachinePool's rendered configuration is not frozen the way a Machine's is. The pool
 		// keeps one bootstrap data secret for every instance it will ever create, and Cluster API
 		// has no in-place update flow to regenerate it, so a ready pool config carries on past
@@ -325,8 +325,8 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		conditions.Set(config, metav1.Condition{
-			Type:   bootstrapv1beta1.DataSecretAvailableCondition,
-			Reason: bootstrapv1beta1.DataSecretAvailableReason,
+			Type:   bootstrapv1beta2.DataSecretAvailableCondition,
+			Reason: bootstrapv1beta2.DataSecretAvailableReason,
 			Status: metav1.ConditionTrue,
 		})
 
@@ -335,15 +335,15 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 		if err == nil {
 			conditions.Set(config, metav1.Condition{
-				Type:   bootstrapv1beta1.ClientConfigAvailableCondition,
-				Reason: bootstrapv1beta1.ClientConfigAvailableReason,
+				Type:   bootstrapv1beta2.ClientConfigAvailableCondition,
+				Reason: bootstrapv1beta2.ClientConfigAvailableReason,
 				Status: metav1.ConditionTrue,
 			})
 		} else {
 			conditions.Set(config, metav1.Condition{
-				Type:    bootstrapv1beta1.ClientConfigAvailableCondition,
+				Type:    bootstrapv1beta2.ClientConfigAvailableCondition,
 				Status:  metav1.ConditionFalse,
-				Reason:  bootstrapv1beta1.ClientConfigAvailableInternalErrorReason,
+				Reason:  bootstrapv1beta2.ClientConfigAvailableInternalErrorReason,
 				Message: fmt.Sprintf("talosconfig generation failure: %s", err),
 			})
 		}
@@ -364,9 +364,9 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		log.Info("Infrastructure is not ready, waiting until ready.")
 
 		conditions.Set(config, metav1.Condition{
-			Type:    bootstrapv1beta1.DataSecretAvailableCondition,
+			Type:    bootstrapv1beta2.DataSecretAvailableCondition,
 			Status:  metav1.ConditionFalse,
-			Reason:  bootstrapv1beta1.DataSecretNotAvailableReason,
+			Reason:  bootstrapv1beta2.DataSecretNotAvailableReason,
 			Message: "Waiting for the cluster infrastructure to be ready",
 		})
 
@@ -380,8 +380,8 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		config.Status.DataSecretName = *owner.DataSecretName()
 
 		conditions.Set(config, metav1.Condition{
-			Type:   bootstrapv1beta1.DataSecretAvailableCondition,
-			Reason: bootstrapv1beta1.DataSecretAvailableReason,
+			Type:   bootstrapv1beta2.DataSecretAvailableCondition,
+			Reason: bootstrapv1beta2.DataSecretAvailableReason,
 			Status: metav1.ConditionTrue,
 		})
 
@@ -404,8 +404,8 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	config.Status.Initialization.DataSecretCreated = new(true)
 
 	conditions.Set(config, metav1.Condition{
-		Type:   bootstrapv1beta1.DataSecretAvailableCondition,
-		Reason: bootstrapv1beta1.DataSecretAvailableReason,
+		Type:   bootstrapv1beta2.DataSecretAvailableCondition,
+		Reason: bootstrapv1beta2.DataSecretAvailableReason,
 		Status: metav1.ConditionTrue,
 	})
 
@@ -414,11 +414,11 @@ func (r *TalosConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 // markDataSecretGenerationFailed records a failure to render the machine configuration on both
 // the current and the deprecated v1beta1 condition.
-func markDataSecretGenerationFailed(config *bootstrapv1beta1.TalosConfig, err error) {
+func markDataSecretGenerationFailed(config *bootstrapv1beta2.TalosConfig, err error) {
 	conditions.Set(config, metav1.Condition{
-		Type:    bootstrapv1beta1.DataSecretAvailableCondition,
+		Type:    bootstrapv1beta2.DataSecretAvailableCondition,
 		Status:  metav1.ConditionFalse,
-		Reason:  bootstrapv1beta1.DataSecretNotAvailableInternalErrorReason,
+		Reason:  bootstrapv1beta2.DataSecretNotAvailableInternalErrorReason,
 		Message: fmt.Sprintf("Data secret generation failed: %s", err),
 	})
 }
@@ -570,8 +570,8 @@ func (r *TalosConfigReconciler) reconcileGenerate(ctx context.Context, tcScope *
 	return nil
 }
 
-func (r *TalosConfigReconciler) reconcileDelete(config *bootstrapv1beta1.TalosConfig) (ctrl.Result, error) {
-	controllerutil.RemoveFinalizer(config, bootstrapv1beta1.ConfigFinalizer)
+func (r *TalosConfigReconciler) reconcileDelete(config *bootstrapv1beta2.TalosConfig) (ctrl.Result, error) {
+	controllerutil.RemoveFinalizer(config, bootstrapv1beta2.ConfigFinalizer)
 
 	return ctrl.Result{}, nil
 }
@@ -687,7 +687,7 @@ func renderedConfigHash(scope *TalosConfigScope, installerImage string) (string,
 		return "", err
 	}
 
-	return bootstrapv1beta1.InPlaceConfigHash(scope.Config.Spec, k8sVersion, installerImage)
+	return bootstrapv1beta2.InPlaceConfigHash(scope.Config.Spec, k8sVersion, installerImage)
 }
 
 // genConfigs will generate a bootstrap config to return
@@ -798,7 +798,7 @@ func (r *TalosConfigReconciler) MachineToBootstrapMapFunc(_ context.Context, o c
 	}
 
 	result := []ctrl.Request{}
-	if m.Spec.Bootstrap.ConfigRef.IsDefined() && m.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta1.GroupVersion.WithKind("TalosConfig").GroupKind() {
+	if m.Spec.Bootstrap.ConfigRef.IsDefined() && m.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta2.GroupVersion.WithKind("TalosConfig").GroupKind() {
 		name := client.ObjectKey{Namespace: m.Namespace, Name: m.Spec.Bootstrap.ConfigRef.Name}
 		result = append(result, ctrl.Request{NamespacedName: name})
 	}
@@ -815,7 +815,7 @@ func (r *TalosConfigReconciler) MachinePoolToBootstrapMapFunc(_ context.Context,
 
 	result := []ctrl.Request{}
 	configRef := m.Spec.Template.Spec.Bootstrap.ConfigRef
-	if configRef.IsDefined() && configRef.GroupKind() == bootstrapv1beta1.GroupVersion.WithKind("TalosConfig").GroupKind() {
+	if configRef.IsDefined() && configRef.GroupKind() == bootstrapv1beta2.GroupVersion.WithKind("TalosConfig").GroupKind() {
 		name := client.ObjectKey{Namespace: m.Namespace, Name: configRef.Name}
 		result = append(result, ctrl.Request{NamespacedName: name})
 	}
@@ -846,7 +846,7 @@ func (r *TalosConfigReconciler) ClusterToTalosConfigs(ctx context.Context, o cli
 
 	for _, m := range machineList.Items {
 		if m.Spec.Bootstrap.ConfigRef.IsDefined() &&
-			m.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta1.GroupVersion.WithKind("TalosConfig").GroupKind() {
+			m.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta2.GroupVersion.WithKind("TalosConfig").GroupKind() {
 			name := client.ObjectKey{Namespace: m.Namespace, Name: m.Spec.Bootstrap.ConfigRef.Name}
 			result = append(result, ctrl.Request{NamespacedName: name})
 		}
@@ -860,7 +860,7 @@ func (r *TalosConfigReconciler) ClusterToTalosConfigs(ctx context.Context, o cli
 
 		for _, mp := range machinePoolList.Items {
 			if mp.Spec.Template.Spec.Bootstrap.ConfigRef.IsDefined() &&
-				mp.Spec.Template.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta1.GroupVersion.WithKind("TalosConfig").GroupKind() {
+				mp.Spec.Template.Spec.Bootstrap.ConfigRef.GroupKind() == bootstrapv1beta2.GroupVersion.WithKind("TalosConfig").GroupKind() {
 				name := client.ObjectKey{Namespace: mp.Namespace, Name: mp.Spec.Template.Spec.Bootstrap.ConfigRef.Name}
 				result = append(result, ctrl.Request{NamespacedName: name})
 			}
@@ -878,9 +878,9 @@ func hostnameFor(scope *TalosConfigScope) (string, error) {
 	}
 
 	switch scope.Config.Spec.Hostname.Source {
-	case bootstrapv1beta1.HostnameSourceMachineName:
+	case bootstrapv1beta2.HostnameSourceMachineName:
 		return scope.ConfigOwner.GetName(), nil
-	case bootstrapv1beta1.HostnameSourceInfrastructureName:
+	case bootstrapv1beta2.HostnameSourceInfrastructureName:
 		machine := &capiv1.Machine{}
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(scope.ConfigOwner.Object, machine); err != nil {
 			return "", err

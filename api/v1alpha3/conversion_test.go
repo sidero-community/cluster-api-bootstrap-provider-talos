@@ -16,22 +16,22 @@ import (
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 
 	bootstrapv1alpha3 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1alpha3"
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
-func templateHub() *bootstrapv1beta1.TalosConfigTemplate {
-	return &bootstrapv1beta1.TalosConfigTemplate{
+func templateHub() *bootstrapv1beta2.TalosConfigTemplate {
+	return &bootstrapv1beta2.TalosConfigTemplate{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test",
 			Namespace: "default",
 		},
-		Spec: bootstrapv1beta1.TalosConfigTemplateSpec{
-			Template: bootstrapv1beta1.TalosConfigTemplateResource{
+		Spec: bootstrapv1beta2.TalosConfigTemplateSpec{
+			Template: bootstrapv1beta2.TalosConfigTemplateResource{
 				ObjectMeta: clusterv1.ObjectMeta{
 					Labels:      map[string]string{"example.com/pool": "workers"},
 					Annotations: map[string]string{"example.com/note": "keep me"},
 				},
-				Spec: bootstrapv1beta1.TalosConfigSpec{
+				Spec: bootstrapv1beta2.TalosConfigSpec{
 					GenerateType: "worker",
 					TalosVersion: "v1.13",
 				},
@@ -51,7 +51,7 @@ func TestTalosConfigTemplateRoundTripPreservesTemplateMetadata(t *testing.T) {
 	require.NoError(t, spoke.ConvertFrom(hub))
 	assert.Contains(t, spoke.Annotations, utilconversion.DataAnnotation, "hub data must be stashed for the way back")
 
-	restored := &bootstrapv1beta1.TalosConfigTemplate{}
+	restored := &bootstrapv1beta2.TalosConfigTemplate{}
 	require.NoError(t, spoke.ConvertTo(restored))
 
 	assert.Equal(t, hub.Spec, restored.Spec)
@@ -78,7 +78,7 @@ func TestTalosConfigTemplateConvertToWithoutStashedData(t *testing.T) {
 		},
 	}
 
-	hub := &bootstrapv1beta1.TalosConfigTemplate{}
+	hub := &bootstrapv1beta2.TalosConfigTemplate{}
 	require.NoError(t, spoke.ConvertTo(hub))
 
 	assert.Equal(t, clusterv1.ObjectMeta{}, hub.Spec.Template.ObjectMeta)
@@ -91,10 +91,10 @@ func TestTalosConfigConvertFromDerivesLegacyConditions(t *testing.T) {
 	t.Parallel()
 
 	transition := metav1.NewTime(time.Date(2026, 9, 16, 12, 0, 0, 0, time.UTC))
-	hub := &bootstrapv1beta1.TalosConfig{
+	hub := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
-		Status: bootstrapv1beta1.TalosConfigStatus{
-			Initialization: bootstrapv1beta1.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
+		Status: bootstrapv1beta2.TalosConfigStatus{
+			Initialization: bootstrapv1beta2.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
 			Conditions: []metav1.Condition{{
 				Type: "DataSecretAvailable", Status: metav1.ConditionTrue, Reason: "Available", Message: "rendered", LastTransitionTime: transition,
 			}},

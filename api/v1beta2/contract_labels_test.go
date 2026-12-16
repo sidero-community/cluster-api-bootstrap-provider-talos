@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-package v1beta1_test
+package v1beta2_test
 
 import (
 	"os"
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/version"
 	"sigs.k8s.io/yaml"
 )
 
@@ -61,6 +62,11 @@ func kustomizationLabels(t *testing.T) map[string]string {
 // Cluster API finds the API version of a provider's object through the cluster.x-k8s.io/<contract>
 // labels of its CRD, and the contract asks every version a label names to be one the CRD serves.
 // A label that names another kind's version sends Cluster API to a version that does not exist.
+//
+// Of the versions named for its own contract Cluster API takes the newest, which has to be the one
+// the controllers work with and the API server stores. And it looks the other way round too, from
+// the version of an object it holds to the contract that version implements, so a served version
+// that no label names is one Cluster API cannot place.
 func TestContractLabelsNameServedVersions(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(crdDir, "*.yaml"))
 	if err != nil || len(files) == 0 {
@@ -100,20 +106,44 @@ func TestContractLabelsNameServedVersions(t *testing.T) {
 			labels[key] = value
 		}
 
+		named := map[string]bool{}
+
 		for key, value := range labels {
 			if !strings.HasPrefix(key, contractLabelBase) {
 				continue
 			}
 
 			for _, version := range strings.Split(value, "_") {
+				named[version] = true
+
 				if !served[version] {
 					t.Errorf("%s: label %s names %s, which the CRD does not serve", crd.Name, key, version)
 				}
 			}
 		}
 
-		if labels[currentContract] != storage {
-			t.Errorf("%s: label %s is %q, want the storage version %q", crd.Name, currentContract, labels[currentContract], storage)
+		for version, isServed := range served {
+			if isServed && !named[version] {
+				t.Errorf("%s: no contract label names %s, which the CRD serves", crd.Name, version)
+			}
+		}
+
+		if newest := newestVersion(strings.Split(labels[currentContract], "_")); newest != storage {
+			t.Errorf("%s: label %s is %q, whose newest version is %q, want the storage version %q",
+				crd.Name, currentContract, labels[currentContract], newest, storage)
 		}
 	}
+}
+
+// newestVersion picks a version the way Cluster API does: v1beta2 before v1beta1 before v1alpha3.
+func newestVersion(versions []string) string {
+	newest := ""
+
+	for _, candidate := range versions {
+		if newest == "" || version.CompareKubeAwareVersionStrings(candidate, newest) > 0 {
+			newest = candidate
+		}
+	}
+
+	return newest
 }

@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/imagefactory"
 )
 
@@ -32,13 +32,13 @@ type imageFactoryFixture struct {
 	key        types.NamespacedName
 }
 
-func newImageFactoryFixture(t *testing.T, spec bootstrapv1beta1.TalosConfigSpec, factory *fakeFactory) *imageFactoryFixture {
+func newImageFactoryFixture(t *testing.T, spec bootstrapv1beta2.TalosConfigSpec, factory *fakeFactory) *imageFactoryFixture {
 	t.Helper()
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	const owner = "machine-1"
 
@@ -52,17 +52,17 @@ func newImageFactoryFixture(t *testing.T, spec bootstrapv1beta1.TalosConfigSpec,
 			ObjectMeta: metav1.ObjectMeta{Name: owner, Namespace: testNamespace, UID: "owner-uid"},
 			Spec:       capiv1.MachineSpec{ClusterName: testClusterName, Version: "v1.34.0"},
 		},
-		&bootstrapv1beta1.TalosConfig{
+		&bootstrapv1beta2.TalosConfig{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: owner, Namespace: testNamespace,
 				OwnerReferences: []metav1.OwnerReference{{APIVersion: capiv1.GroupVersion.String(), Kind: "Machine", Name: owner, UID: "owner-uid"}},
 			},
 			Spec:   spec,
-			Status: bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
+			Status: bootstrapv1beta2.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
 		},
 	}
 
-	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&bootstrapv1beta1.TalosConfig{}).WithObjects(objects...).Build()
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&bootstrapv1beta2.TalosConfig{}).WithObjects(objects...).Build()
 
 	var api imagefactory.API
 	if factory != nil {
@@ -90,10 +90,10 @@ func (f *imageFactoryFixture) reconcile(t *testing.T) error {
 	return err
 }
 
-func (f *imageFactoryFixture) config(t *testing.T) *bootstrapv1beta1.TalosConfig {
+func (f *imageFactoryFixture) config(t *testing.T) *bootstrapv1beta2.TalosConfig {
 	t.Helper()
 
-	cfg := &bootstrapv1beta1.TalosConfig{}
+	cfg := &bootstrapv1beta2.TalosConfig{}
 	require.NoError(t, f.client.Get(context.Background(), f.key, cfg))
 
 	return cfg
@@ -126,31 +126,31 @@ func TestReconcileRendersTheResolvedInstallerImage(t *testing.T) {
 	assert.Equal(t, "sid-siderolabs/nvme-cli", cfg.Status.ImageFactory.SchematicID)
 	assert.Equal(t, "factory.example.test/metal-installer/sid-siderolabs/nvme-cli:v1.14.2", cfg.Status.ImageFactory.InstallerImage)
 
-	cond := meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta1.ImageFactoryResolvedCondition)
+	cond := meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta2.ImageFactoryResolvedCondition)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionTrue, cond.Status)
-	assert.Equal(t, bootstrapv1beta1.ImageFactoryResolvedReason, cond.Reason)
+	assert.Equal(t, bootstrapv1beta2.ImageFactoryResolvedReason, cond.Reason)
 
 	data := f.bootstrapData(t)
 	assert.Contains(t, data, "image: factory.example.test/metal-installer/sid-siderolabs/nvme-cli:v1.14.2", "machine.install.image must be rendered")
 
 	secret := &corev1.Secret{}
 	require.NoError(t, f.client.Get(context.Background(), types.NamespacedName{Namespace: testNamespace, Name: cfg.Status.DataSecretName}, secret))
-	wantHash, err := bootstrapv1beta1.InPlaceConfigHash(cfg.Spec, "1.34.0", cfg.Status.ImageFactory.InstallerImage)
+	wantHash, err := bootstrapv1beta2.InPlaceConfigHash(cfg.Spec, "1.34.0", cfg.Status.ImageFactory.InstallerImage)
 	require.NoError(t, err)
-	assert.Equal(t, wantHash, secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation], "the hash must include the resolved image")
+	assert.Equal(t, wantHash, secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation], "the hash must include the resolved image")
 }
 
 func TestReconcileWithoutImageFactoryBlockRendersNoImage(t *testing.T) {
 	t.Parallel()
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14"}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14"}, nil)
 
 	require.NoError(t, f.reconcile(t))
 
 	cfg := f.config(t)
 	assert.Nil(t, cfg.Status.ImageFactory)
-	assert.Nil(t, meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta1.ImageFactoryResolvedCondition))
+	assert.Nil(t, meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta2.ImageFactoryResolvedCondition))
 	assert.False(t, strings.Contains(f.bootstrapData(t), "metal-installer"), "no image must be injected without the block")
 }
 
@@ -166,10 +166,10 @@ func TestReconcileFailsClosedWhenTheFactoryIsDown(t *testing.T) {
 	assert.Empty(t, cfg.Status.DataSecretName, "no bootstrap data may be written without the image")
 	assert.False(t, ptr.Deref(cfg.Status.Initialization.DataSecretCreated, false))
 
-	cond := meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta1.ImageFactoryResolvedCondition)
+	cond := meta.FindStatusCondition(cfg.Status.Conditions, bootstrapv1beta2.ImageFactoryResolvedCondition)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
-	assert.Equal(t, bootstrapv1beta1.ImageFactoryUnavailableReason, cond.Reason)
+	assert.Equal(t, bootstrapv1beta2.ImageFactoryUnavailableReason, cond.Reason)
 	assert.Contains(t, cond.Message, "connection refused")
 }
 
@@ -180,9 +180,9 @@ func TestReconcileReportsUnknownExtensions(t *testing.T) {
 
 	require.Error(t, f.reconcile(t))
 
-	cond := meta.FindStatusCondition(f.config(t).Status.Conditions, bootstrapv1beta1.ImageFactoryResolvedCondition)
+	cond := meta.FindStatusCondition(f.config(t).Status.Conditions, bootstrapv1beta2.ImageFactoryResolvedCondition)
 	require.NotNil(t, cond)
-	assert.Equal(t, bootstrapv1beta1.ImageFactoryUnknownExtensionReason, cond.Reason)
+	assert.Equal(t, bootstrapv1beta2.ImageFactoryUnknownExtensionReason, cond.Reason)
 	assert.Contains(t, cond.Message, "siderolabs/nope")
 }
 

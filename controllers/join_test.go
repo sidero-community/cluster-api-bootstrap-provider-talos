@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // The fixture's Machine has this UID, so it is the join ID of everything rendered for it.
@@ -81,7 +81,7 @@ func TestJoinTokenIsAStableBootstrapTokenPerOwner(t *testing.T) {
 func TestReconcileLeavesJoiningAloneByDefault(t *testing.T) {
 	t.Parallel()
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker"}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker"}, nil)
 	provider := renderedConfig(t, f)
 
 	assert.Empty(t, provider.K8sKubeletConfig().ExtraArgs()["node-labels"])
@@ -97,7 +97,7 @@ func TestReconcileRestrictJoinGivesAWorkerItsOwnIdentity(t *testing.T) {
 		t.Run("version="+version, func(t *testing.T) {
 			t.Parallel()
 
-			f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: version, RestrictJoin: true}, nil)
+			f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: version, RestrictJoin: true}, nil)
 			provider := renderedConfig(t, f)
 
 			assert.Equal(t, []string{fixtureJoinLabel}, provider.K8sKubeletConfig().ExtraArgs()["node-labels"])
@@ -116,7 +116,7 @@ func TestReconcileRestrictJoinGivesAWorkerItsOwnIdentity(t *testing.T) {
 func TestReconcileRestrictJoinKeepsTheControlPlaneToken(t *testing.T) {
 	t.Parallel()
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "controlplane", RestrictJoin: true}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "controlplane", RestrictJoin: true}, nil)
 	provider := renderedConfig(t, f)
 
 	assert.Equal(t, []string{fixtureJoinLabel}, provider.K8sKubeletConfig().ExtraArgs()["node-labels"])
@@ -143,7 +143,7 @@ func TestReconcileRestrictJoinKeepsLabelsFromPatches(t *testing.T) {
 		t.Run("version="+tc.version, func(t *testing.T) {
 			t.Parallel()
 
-			f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{
+			f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{
 				GenerateType:     "worker",
 				TalosVersion:     tc.version,
 				RestrictJoin:     true,
@@ -164,7 +164,7 @@ func TestReconcileRestrictJoinAppliesToUserSuppliedConfig(t *testing.T) {
 
 	data, bundle := userSuppliedConfig(t, config.TalosVersionCurrent)
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "none", Data: data, RestrictJoin: true}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "none", Data: data, RestrictJoin: true}, nil)
 	provider := renderedConfig(t, f)
 
 	assert.Equal(t, []string{fixtureJoinLabel}, provider.K8sKubeletConfig().ExtraArgs()["node-labels"])

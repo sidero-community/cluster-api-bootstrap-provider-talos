@@ -26,6 +26,9 @@ var (
 
 	// objectTypes are the kinds registered under GroupVersion.
 	objectTypes []runtime.Object
+
+	// localSchemeBuilder is what the generated conversions register with.
+	localSchemeBuilder = &schemeBuilder
 )
 
 // register queues objects for registration under GroupVersion.

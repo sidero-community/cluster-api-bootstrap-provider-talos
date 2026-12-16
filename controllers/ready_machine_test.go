@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/maintenance"
 )
 
@@ -42,29 +42,29 @@ type nodeCheckCall struct {
 	addresses []string
 }
 
-type readyOption func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, secret *corev1.Secret)
+type readyOption func(machine *capiv1.Machine, config *bootstrapv1beta2.TalosConfig, secret *corev1.Secret)
 
 func withProviderID(id string) readyOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, _ *corev1.Secret) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, _ *corev1.Secret) {
 		machine.Spec.ProviderID = id
 	}
 }
 
 func withSecretValue(value string) readyOption {
-	return func(_ *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
+	return func(_ *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, secret *corev1.Secret) {
 		secret.Data = map[string][]byte{"value": []byte(value)}
 	}
 }
 
 func withSecretData(data map[string][]byte) readyOption {
-	return func(_ *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
+	return func(_ *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, secret *corev1.Secret) {
 		secret.Data = data
 	}
 }
 
 // withoutSecret leaves the bootstrap data secret out: a secret without a name is not created.
 func withoutSecret() readyOption {
-	return func(_ *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
+	return func(_ *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, secret *corev1.Secret) {
 		secret.Name = ""
 	}
 }
@@ -75,7 +75,7 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	const owner = "machine-1"
 
@@ -88,14 +88,14 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 		Status: capiv1.MachineStatus{Addresses: []capiv1.MachineAddress{{Type: capiv1.MachineInternalIP, Address: "10.0.0.5"}}},
 	}
 
-	config := &bootstrapv1beta1.TalosConfig{
+	config := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: owner, Namespace: testNamespace,
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: capiv1.GroupVersion.String(), Kind: "Machine", Name: owner, UID: "owner-uid"}},
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker"},
-		Status: bootstrapv1beta1.TalosConfigStatus{
-			Initialization: bootstrapv1beta1.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
+		Spec: bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker"},
+		Status: bootstrapv1beta2.TalosConfigStatus{
+			Initialization: bootstrapv1beta2.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
 			DataSecretName: bootstrapSecretName,
 			Conditions:     []metav1.Condition{notPaused()},
 		},
@@ -104,7 +104,7 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: bootstrapSecretName, Namespace: testNamespace,
-			Annotations: map[string]string{bootstrapv1beta1.InPlaceConfigHashAnnotation: "hash-1"},
+			Annotations: map[string]string{bootstrapv1beta2.InPlaceConfigHashAnnotation: "hash-1"},
 		},
 		Data: map[string][]byte{"value": []byte(placeholderConfig)},
 	}
@@ -127,7 +127,7 @@ func newReadyFixture(t *testing.T, opts ...readyOption) *readyFixture {
 	}
 
 	c := fake.NewClientBuilder().WithScheme(scheme).
-		WithStatusSubresource(&bootstrapv1beta1.TalosConfig{}).WithObjects(objects...).Build()
+		WithStatusSubresource(&bootstrapv1beta2.TalosConfig{}).WithObjects(objects...).Build()
 
 	f := &readyFixture{
 		client: c,
@@ -160,10 +160,10 @@ func (f *readyFixture) reconcile(t *testing.T) ctrl.Result {
 	return result
 }
 
-func (f *readyFixture) config(t *testing.T) *bootstrapv1beta1.TalosConfig {
+func (f *readyFixture) config(t *testing.T) *bootstrapv1beta2.TalosConfig {
 	t.Helper()
 
-	config := &bootstrapv1beta1.TalosConfig{}
+	config := &bootstrapv1beta2.TalosConfig{}
 	require.NoError(t, f.client.Get(context.Background(), f.key, config))
 
 	return config
@@ -199,7 +199,7 @@ func TestReadyMachineSecretGetsTheProviderID(t *testing.T) {
 
 	secret := f.secret(t)
 	assert.Equal(t, "providerID: tinkerbell://default/hw-1\n", string(secret.Data["value"]))
-	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+	assert.Equal(t, "hash-1", secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation])
 }
 
 // Before the infrastructure is provisioned there is nothing to put in its place, and the

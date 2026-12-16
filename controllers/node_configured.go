@@ -17,7 +17,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/maintenance"
 )
@@ -76,7 +76,7 @@ func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log
 
 	if !r.MaintenanceModeDetection || !machine.DeletionTimestamp.IsZero() || len(addresses) == 0 ||
 		conditions.IsTrue(machine, capiv1.MachineNodeReadyCondition) {
-		conditions.Delete(config, bootstrapv1beta1.NodeConfiguredCondition)
+		conditions.Delete(config, bootstrapv1beta2.NodeConfiguredCondition)
 
 		return ctrl.Result{}
 	}
@@ -91,14 +91,14 @@ func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log
 	}
 
 	state, address := check(ctx, clusterKey, addresses)
-	reported := conditions.Has(config, bootstrapv1beta1.NodeConfiguredCondition)
+	reported := conditions.Has(config, bootstrapv1beta2.NodeConfiguredCondition)
 
 	if state != maintenance.Maintenance {
 		if reported {
 			log.Info("the node is no longer found in maintenance mode")
 		}
 
-		conditions.Delete(config, bootstrapv1beta1.NodeConfiguredCondition)
+		conditions.Delete(config, bootstrapv1beta2.NodeConfiguredCondition)
 
 		if state == maintenance.Unreachable {
 			return ctrl.Result{RequeueAfter: nodeUnreachableRecheck}
@@ -112,9 +112,9 @@ func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log
 	}
 
 	conditions.Set(config, metav1.Condition{
-		Type:   bootstrapv1beta1.NodeConfiguredCondition,
+		Type:   bootstrapv1beta2.NodeConfiguredCondition,
 		Status: metav1.ConditionFalse,
-		Reason: bootstrapv1beta1.NodeConfiguredMaintenanceModeReason,
+		Reason: bootstrapv1beta2.NodeConfiguredMaintenanceModeReason,
 		Message: fmt.Sprintf("Talos at %s is in maintenance mode: it has no machine configuration. "+
 			"Apply Secret %s (key \"value\") with talosctl apply-config --insecure, "+
 			"or delete the Machine to re-provision it.", address, config.Status.DataSecretName),
@@ -129,18 +129,18 @@ func (r *TalosConfigReconciler) reconcileNodeConfigured(ctx context.Context, log
 // The summary Cluster API computes carries the message of NodeConfigured but a generic reason,
 // and Ready is what the Machine's BootstrapConfigReady condition is a copy of: this is where
 // the state gets its name on the Machine. Every other Ready keeps the reason it was given.
-func nameMaintenanceModeInReady(config *bootstrapv1beta1.TalosConfig) {
-	ready := conditions.Get(config, bootstrapv1beta1.TalosConfigReadyCondition)
+func nameMaintenanceModeInReady(config *bootstrapv1beta2.TalosConfig) {
+	ready := conditions.Get(config, bootstrapv1beta2.TalosConfigReadyCondition)
 	if ready == nil || ready.Status != metav1.ConditionFalse {
 		return
 	}
 
-	if !conditions.IsFalse(config, bootstrapv1beta1.NodeConfiguredCondition) ||
-		!conditions.IsTrue(config, bootstrapv1beta1.DataSecretAvailableCondition) {
+	if !conditions.IsFalse(config, bootstrapv1beta2.NodeConfiguredCondition) ||
+		!conditions.IsTrue(config, bootstrapv1beta2.DataSecretAvailableCondition) {
 		return
 	}
 
-	ready.Reason = bootstrapv1beta1.NodeConfiguredMaintenanceModeReason
+	ready.Reason = bootstrapv1beta2.NodeConfiguredMaintenanceModeReason
 
 	conditions.Set(config, *ready)
 }

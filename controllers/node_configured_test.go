@@ -19,19 +19,19 @@ import (
 	"sigs.k8s.io/cluster-api/util/conditions"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/maintenance"
 )
 
 func withNodeReady() readyOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, _ *corev1.Secret) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, _ *corev1.Secret) {
 		setNodeReady(machine)
 	}
 }
 
 func withoutAddresses() readyOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig, _ *corev1.Secret) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig, _ *corev1.Secret) {
 		machine.Status.Addresses = nil
 	}
 }
@@ -39,18 +39,18 @@ func withoutAddresses() readyOption {
 // withResetOnDelete makes the Machine a worker that is reset when it is deleted, which takes
 // its deletion down a path of its own through the reconciler.
 func withResetOnDelete() readyOption {
-	return func(_ *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, _ *corev1.Secret) {
+	return func(_ *capiv1.Machine, config *bootstrapv1beta2.TalosConfig, _ *corev1.Secret) {
 		config.Spec.ResetOnDelete = true
-		config.Status.ImageFactory = &bootstrapv1beta1.ImageFactoryStatus{InstallerImage: resetImage, TalosVersion: resetVersion}
+		config.Status.ImageFactory = &bootstrapv1beta2.ImageFactoryStatus{InstallerImage: resetImage, TalosVersion: resetVersion}
 	}
 }
 
 // withoutRenderedConfig is a Machine whose config has not been rendered yet: the reconcile
 // that follows is the one that writes its bootstrap data.
 func withoutRenderedConfig() readyOption {
-	return func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, secret *corev1.Secret) {
+	return func(machine *capiv1.Machine, config *bootstrapv1beta2.TalosConfig, secret *corev1.Secret) {
 		machine.Spec.Bootstrap.DataSecretName = nil
-		config.Status = bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}}
+		config.Status = bootstrapv1beta2.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}}
 		secret.Name = ""
 	}
 }
@@ -75,11 +75,11 @@ func (f *readyFixture) deleteMachine(t *testing.T) {
 
 // assertNotReported holds for every config whose node is not known to be in maintenance mode:
 // it reports what it reported before this condition existed.
-func assertNotReported(t *testing.T, config *bootstrapv1beta1.TalosConfig) {
+func assertNotReported(t *testing.T, config *bootstrapv1beta2.TalosConfig) {
 	t.Helper()
 
-	assert.Nil(t, conditions.Get(config, bootstrapv1beta1.NodeConfiguredCondition))
-	assert.True(t, conditions.IsTrue(config, bootstrapv1beta1.TalosConfigReadyCondition))
+	assert.Nil(t, conditions.Get(config, bootstrapv1beta2.NodeConfiguredCondition))
+	assert.True(t, conditions.IsTrue(config, bootstrapv1beta2.TalosConfigReadyCondition))
 }
 
 // The Machine shows what Cluster API copies from the config's Ready condition, so that is
@@ -91,16 +91,16 @@ func TestNodeInMaintenanceModeIsReported(t *testing.T) {
 	assert.Equal(t, time.Minute, f.reconcile(t).RequeueAfter)
 
 	config := f.config(t)
-	cond := conditions.Get(config, bootstrapv1beta1.NodeConfiguredCondition)
+	cond := conditions.Get(config, bootstrapv1beta2.NodeConfiguredCondition)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
 	assert.Equal(t, "MaintenanceMode", cond.Reason)
 	assert.Equal(t, `Talos at 10.0.0.5 is in maintenance mode: it has no machine configuration. `+
 		`Apply Secret machine-1-bootstrap-data (key "value") with talosctl apply-config --insecure, `+
 		`or delete the Machine to re-provision it.`, cond.Message)
-	assert.True(t, conditions.IsFalse(config, bootstrapv1beta1.TalosConfigReadyCondition))
+	assert.True(t, conditions.IsFalse(config, bootstrapv1beta2.TalosConfigReadyCondition))
 
-	ready := conditions.Get(config, bootstrapv1beta1.TalosConfigReadyCondition)
+	ready := conditions.Get(config, bootstrapv1beta2.TalosConfigReadyCondition)
 	assert.Equal(t, "MaintenanceMode", ready.Reason)
 	assert.Contains(t, ready.Message, "Talos at 10.0.0.5 is in maintenance mode")
 	assert.Contains(t, ready.Message, "talosctl apply-config --insecure")
@@ -130,7 +130,7 @@ func TestNodeConfiguredClears(t *testing.T) {
 			f.state = maintenance.Maintenance
 
 			f.reconcile(t)
-			require.NotNil(t, conditions.Get(f.config(t), bootstrapv1beta1.NodeConfiguredCondition))
+			require.NotNil(t, conditions.Get(f.config(t), bootstrapv1beta2.NodeConfiguredCondition))
 
 			tc.change(t, f)
 			f.reconcile(t)
@@ -204,7 +204,7 @@ func TestBootstrappingConfigIsNotChecked(t *testing.T) {
 	assert.Zero(t, f.reconcile(t))
 
 	config := f.config(t)
-	require.True(t, conditions.IsTrue(config, bootstrapv1beta1.DataSecretAvailableCondition), "the config was rendered")
+	require.True(t, conditions.IsTrue(config, bootstrapv1beta2.DataSecretAvailableCondition), "the config was rendered")
 	assert.Zero(t, f.checks)
 	assertNotReported(t, config)
 }
@@ -228,7 +228,7 @@ func TestMachinePoolConfigIsNotChecked(t *testing.T) {
 	f.provision(t)
 	assert.Zero(t, f.reconcile(t))
 
-	assert.Nil(t, conditions.Get(f.config(t), bootstrapv1beta1.NodeConfiguredCondition))
+	assert.Nil(t, conditions.Get(f.config(t), bootstrapv1beta2.NodeConfiguredCondition))
 }
 
 // The authenticated step is the cluster's own credentials against the one address that was

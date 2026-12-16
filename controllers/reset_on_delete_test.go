@@ -22,7 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 )
 
@@ -68,12 +68,12 @@ type resetFixture struct {
 	key        types.NamespacedName
 }
 
-type resetOption func(machine *capiv1.Machine, config *bootstrapv1beta1.TalosConfig)
+type resetOption func(machine *capiv1.Machine, config *bootstrapv1beta2.TalosConfig)
 
 // deleting puts the machine where Cluster API holds it for pre-terminate hooks, or at an
 // earlier deletion phase.
 func deleting(reason string) resetOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig) {
 		now := metav1.Now()
 		machine.DeletionTimestamp = &now
 		machine.Finalizers = []string{capiv1.MachineFinalizer}
@@ -85,25 +85,25 @@ func deleting(reason string) resetOption {
 }
 
 func controlPlane() resetOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig) {
 		machine.Labels = map[string]string{capiv1.MachineControlPlaneLabel: ""}
 	}
 }
 
 func withoutImage() resetOption {
-	return func(_ *capiv1.Machine, config *bootstrapv1beta1.TalosConfig) {
+	return func(_ *capiv1.Machine, config *bootstrapv1beta2.TalosConfig) {
 		config.Status.ImageFactory = nil
 	}
 }
 
 func notOptedIn() resetOption {
-	return func(_ *capiv1.Machine, config *bootstrapv1beta1.TalosConfig) {
+	return func(_ *capiv1.Machine, config *bootstrapv1beta2.TalosConfig) {
 		config.Spec.ResetOnDelete = false
 	}
 }
 
 func annotated(annotations map[string]string) resetOption {
-	return func(machine *capiv1.Machine, _ *bootstrapv1beta1.TalosConfig) {
+	return func(machine *capiv1.Machine, _ *bootstrapv1beta2.TalosConfig) {
 		machine.Annotations = annotations
 	}
 }
@@ -116,7 +116,7 @@ func newResetFixture(t *testing.T, opts ...resetOption) *resetFixture {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	const owner = "machine-1"
 
@@ -129,16 +129,16 @@ func newResetFixture(t *testing.T, opts ...resetOption) *resetFixture {
 		Status: capiv1.MachineStatus{Addresses: []capiv1.MachineAddress{{Type: capiv1.MachineInternalIP, Address: "10.0.0.5"}}},
 	}
 
-	config := &bootstrapv1beta1.TalosConfig{
+	config := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: owner, Namespace: testNamespace,
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: capiv1.GroupVersion.String(), Kind: "Machine", Name: owner, UID: "owner-uid"}},
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", ResetOnDelete: true},
-		Status: bootstrapv1beta1.TalosConfigStatus{
-			Initialization: bootstrapv1beta1.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
+		Spec: bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", ResetOnDelete: true},
+		Status: bootstrapv1beta2.TalosConfigStatus{
+			Initialization: bootstrapv1beta2.TalosConfigInitializationStatus{DataSecretCreated: new(true)},
 			DataSecretName: "machine-1-bootstrap-data",
-			ImageFactory:   &bootstrapv1beta1.ImageFactoryStatus{TalosVersion: resetVersion, InstallerImage: resetImage},
+			ImageFactory:   &bootstrapv1beta2.ImageFactoryStatus{TalosVersion: resetVersion, InstallerImage: resetImage},
 			Conditions:     []metav1.Condition{notPaused()},
 		},
 	}
@@ -157,7 +157,7 @@ func newResetFixture(t *testing.T, opts ...resetOption) *resetFixture {
 	}
 
 	c := fake.NewClientBuilder().WithScheme(scheme).
-		WithStatusSubresource(&bootstrapv1beta1.TalosConfig{}).WithObjects(objects...).Build()
+		WithStatusSubresource(&bootstrapv1beta2.TalosConfig{}).WithObjects(objects...).Build()
 
 	f := &resetFixture{
 		client: c,
@@ -371,8 +371,8 @@ func TestResetOnDeleteDoesNotChangeOtherDeletions(t *testing.T) {
 
 	assert.Zero(t, f.reconcile(t))
 
-	config := &bootstrapv1beta1.TalosConfig{}
+	config := &bootstrapv1beta2.TalosConfig{}
 	require.NoError(t, f.client.Get(context.Background(), f.key, config))
-	assert.NotNil(t, meta.FindStatusCondition(config.Status.Conditions, bootstrapv1beta1.ClientConfigAvailableCondition),
+	assert.NotNil(t, meta.FindStatusCondition(config.Status.Conditions, bootstrapv1beta2.ClientConfigAvailableCondition),
 		"the reconcile must reach the usual path")
 }

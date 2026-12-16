@@ -18,10 +18,17 @@ import (
 	runtimehooksv1 "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1"
 )
 
-// talosConfig builds a TalosConfig as it arrives on the wire.
+// talosConfig builds a TalosConfig as it arrives on the wire from a Cluster API that goes by the
+// CRD's contract labels, which name v1beta2 as the newest version.
 func talosConfig(spec map[string]any) runtime.RawExtension {
+	return talosConfigAt("v1beta2", spec)
+}
+
+// talosConfigAt builds a TalosConfig of a given API version. v1beta1 is what a control plane
+// provider built against the older types still sends, and it has the same fields.
+func talosConfigAt(version string, spec map[string]any) runtime.RawExtension {
 	return rawObject(map[string]any{
-		"apiVersion": "bootstrap.cluster.x-k8s.io/v1beta1",
+		"apiVersion": "bootstrap.cluster.x-k8s.io/" + version,
 		"kind":       "TalosConfig",
 		"spec":       spec,
 	})
@@ -176,36 +183,39 @@ func TestCanUpdateMachine_BootstrapConfig(t *testing.T) {
 			declines: true,
 		},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+		// Both versions that implement the v1beta2 contract get the same answer.
+		for _, version := range []string{"v1beta2", "v1beta1"} {
+			t.Run(tt.name+" as "+version, func(t *testing.T) {
+				t.Parallel()
 
-			current := talosConfig(tt.current)
-			desired := talosConfig(tt.desired)
+				current := talosConfigAt(version, tt.current)
+				desired := talosConfigAt(version, tt.desired)
 
-			h := &Handler{}
-			resp := &runtimehooksv1.CanUpdateMachineResponse{}
+				h := &Handler{}
+				resp := &runtimehooksv1.CanUpdateMachineResponse{}
 
-			h.DoCanUpdateMachine(context.Background(), &runtimehooksv1.CanUpdateMachineRequest{
-				Current: runtimehooksv1.CanUpdateMachineRequestObjects{
-					Machine:               clusterv1.Machine{},
-					InfrastructureMachine: tinkerbellMachine(map[string]any{}),
-					BootstrapConfig:       current,
-				},
-				Desired: runtimehooksv1.CanUpdateMachineRequestObjects{
-					Machine:               clusterv1.Machine{},
-					InfrastructureMachine: tinkerbellMachine(map[string]any{}),
-					BootstrapConfig:       desired,
-				},
-			}, resp)
+				h.DoCanUpdateMachine(context.Background(), &runtimehooksv1.CanUpdateMachineRequest{
+					Current: runtimehooksv1.CanUpdateMachineRequestObjects{
+						Machine:               clusterv1.Machine{},
+						InfrastructureMachine: tinkerbellMachine(map[string]any{}),
+						BootstrapConfig:       current,
+					},
+					Desired: runtimehooksv1.CanUpdateMachineRequestObjects{
+						Machine:               clusterv1.Machine{},
+						InfrastructureMachine: tinkerbellMachine(map[string]any{}),
+						BootstrapConfig:       desired,
+					},
+				}, resp)
 
-			require.Equal(t, runtimehooksv1.ResponseStatusSuccess, resp.Status, resp.Message)
+				require.Equal(t, runtimehooksv1.ResponseStatusSuccess, resp.Status, resp.Message)
 
-			if tt.declines {
-				assertDeclines(t, current, desired, resp.BootstrapConfigPatch)
-			} else {
-				assertCovers(t, current, desired, resp.BootstrapConfigPatch)
-			}
-		})
+				if tt.declines {
+					assertDeclines(t, current, desired, resp.BootstrapConfigPatch)
+				} else {
+					assertCovers(t, current, desired, resp.BootstrapConfigPatch)
+				}
+			})
+		}
 	}
 }
 
@@ -424,14 +434,14 @@ func TestCanUpdateMachineSet_UsesTemplateSpecPaths(t *testing.T) {
 	t.Parallel()
 
 	current := rawObject(map[string]any{
-		"apiVersion": "bootstrap.cluster.x-k8s.io/v1beta1",
+		"apiVersion": "bootstrap.cluster.x-k8s.io/v1beta2",
 		"kind":       "TalosConfigTemplate",
 		"spec": map[string]any{
 			"template": map[string]any{"spec": map[string]any{"generateType": "worker", "talosVersion": "v1.12"}},
 		},
 	})
 	desired := rawObject(map[string]any{
-		"apiVersion": "bootstrap.cluster.x-k8s.io/v1beta1",
+		"apiVersion": "bootstrap.cluster.x-k8s.io/v1beta2",
 		"kind":       "TalosConfigTemplate",
 		"spec": map[string]any{
 			"template": map[string]any{"spec": map[string]any{"generateType": "worker", "talosVersion": "v1.13"}},

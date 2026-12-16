@@ -27,7 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 )
 
@@ -201,7 +201,7 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	ownerName := "machine-1"
 	if opts.ownerKind == "MachinePool" {
@@ -240,7 +240,7 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 		})
 	}
 
-	objects = append(objects, &bootstrapv1beta1.TalosConfig{
+	objects = append(objects, &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      ownerName,
 			Namespace: testNamespace,
@@ -251,12 +251,12 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 				UID:        "owner-uid",
 			}},
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{
+		Spec: bootstrapv1beta2.TalosConfigSpec{
 			GenerateType:     "worker",
 			TalosVersion:     "v1.11",
 			StrategicPatches: opts.strategicPatches,
 		},
-		Status: bootstrapv1beta1.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
+		Status: bootstrapv1beta2.TalosConfigStatus{Conditions: []metav1.Condition{notPaused()}},
 	})
 
 	for name, address := range opts.poolMachines {
@@ -285,7 +285,7 @@ func newFixture(t *testing.T, opts fixtureOptions) *fixture {
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithStatusSubresource(&bootstrapv1beta1.TalosConfig{}).
+		WithStatusSubresource(&bootstrapv1beta2.TalosConfig{}).
 		WithObjects(objects...).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
@@ -366,10 +366,10 @@ func (f *fixture) secret(t *testing.T) *corev1.Secret {
 	return secret
 }
 
-func (f *fixture) config(t *testing.T) *bootstrapv1beta1.TalosConfig {
+func (f *fixture) config(t *testing.T) *bootstrapv1beta2.TalosConfig {
 	t.Helper()
 
-	config := &bootstrapv1beta1.TalosConfig{}
+	config := &bootstrapv1beta2.TalosConfig{}
 	require.NoError(t, f.reconciler.Client.Get(context.Background(), f.request.NamespacedName, config))
 
 	return config
@@ -399,7 +399,7 @@ func (f *fixture) patchSpec(t *testing.T) {
 func (f *fixture) poolCondition(t *testing.T) *metav1.Condition {
 	t.Helper()
 
-	return meta.FindStatusCondition(f.config(t).Status.Conditions, bootstrapv1beta1.MachinePoolInPlaceUpdateCondition)
+	return meta.FindStatusCondition(f.config(t).Status.Conditions, bootstrapv1beta2.MachinePoolInPlaceUpdateCondition)
 }
 
 // (a) A pool keeps a single bootstrap data secret for every instance it will ever create, so a
@@ -421,8 +421,8 @@ func TestMachinePoolInPlace_RerendersSecretOnSpecChange(t *testing.T) {
 	assert.Equal(t, initial.Name, updated.Name, "the pool's bootstrap reference must stay valid")
 	assert.Contains(t, string(updated.Data["value"]), "rendered-from: patched-spec")
 	assert.NotEqual(t,
-		initial.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation],
-		updated.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation],
+		initial.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation],
+		updated.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation],
 		"the stamped hash is what gates the next re-render")
 }
 
@@ -481,12 +481,12 @@ func TestMachinePoolInPlace_AppliesToEachMemberOnceSequentially(t *testing.T) {
 		assert.Equal(t, secret, applied.data)
 	}
 
-	hash := f.secret(t).Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation]
+	hash := f.secret(t).Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation]
 	for _, name := range []string{"pool-1-a", "pool-1-b", "pool-1-c"} {
-		assert.Equal(t, hash, f.machine(t, name).Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation], name)
+		assert.Equal(t, hash, f.machine(t, name).Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation], name)
 	}
 
-	assert.Empty(t, f.machine(t, "standalone").Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation],
+	assert.Empty(t, f.machine(t, "standalone").Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation],
 		"a machine outside the pool must not be touched")
 
 	condition := f.poolCondition(t)
@@ -552,13 +552,13 @@ func TestMachinePoolInPlace_SubstitutesEachMembersProviderID(t *testing.T) {
 			"nothing but the placeholder differs from the secret")
 	}
 
-	assert.Empty(t, f.machine(t, "pool-1-c").Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation],
+	assert.Empty(t, f.machine(t, "pool-1-c").Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation],
 		"a member without a provider ID must not be recorded as converged")
 	assert.NotZero(t, result.RequeueAfter, "the pool has not converged yet")
 
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateInProgressReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateInProgressReason, condition.Reason)
 		assert.Contains(t, condition.Message, "2 of 3")
 	}
 }
@@ -587,13 +587,13 @@ func TestMachinePoolInPlace_StopsAtFirstFailure(t *testing.T) {
 
 	assert.Equal(t, []string{"10.0.0.1"}, f.nodes.endpoints(),
 		"the members after the failure must not be applied to")
-	assert.Empty(t, f.machine(t, "pool-1-b").Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation],
+	assert.Empty(t, f.machine(t, "pool-1-b").Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation],
 		"a failed node must not be recorded as converged")
 
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
 		assert.Equal(t, metav1.ConditionFalse, condition.Status)
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateFailedReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateFailedReason, condition.Reason)
 	}
 }
 
@@ -618,7 +618,7 @@ func TestMachinePoolInPlace_RequeuesForMembersWithoutAddresses(t *testing.T) {
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
 		assert.Equal(t, metav1.ConditionFalse, condition.Status)
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateInProgressReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateInProgressReason, condition.Reason)
 		assert.Contains(t, condition.Message, "1 of 2")
 	}
 }
@@ -639,7 +639,7 @@ func TestMachinePoolInPlace_ReportsUnknownWithoutPoolMachines(t *testing.T) {
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
 		assert.Equal(t, metav1.ConditionUnknown, condition.Status)
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateMachinesUnavailableReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateMachinesUnavailableReason, condition.Reason)
 	}
 }
 
@@ -663,8 +663,8 @@ func TestMachinePoolInPlace_KeepsReadyStatus(t *testing.T) {
 	assert.Equal(t, f.request.Name+"-bootstrap-data", config.Status.DataSecretName)
 
 	for _, conditionType := range []string{
-		bootstrapv1beta1.DataSecretAvailableCondition,
-		bootstrapv1beta1.ClientConfigAvailableCondition,
+		bootstrapv1beta2.DataSecretAvailableCondition,
+		bootstrapv1beta2.ClientConfigAvailableCondition,
 	} {
 		condition := meta.FindStatusCondition(config.Status.Conditions, conditionType)
 		if assert.NotNil(t, condition, conditionType) {
@@ -738,7 +738,7 @@ func TestMachinePoolInPlace_InitialProvisioningIsUnchanged(t *testing.T) {
 
 	secret := f.secret(t)
 	assert.NotEmpty(t, secret.Data["value"])
-	assert.NotEmpty(t, secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation])
+	assert.NotEmpty(t, secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation])
 	assert.Nil(t, f.poolCondition(t))
 
 	config = f.config(t)
@@ -770,7 +770,7 @@ func TestMachinePoolInPlace_ListFailureClearsStaleVerdict(t *testing.T) {
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
 		assert.Equal(t, metav1.ConditionUnknown, condition.Status)
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateInternalErrorReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateInternalErrorReason, condition.Reason)
 	}
 }
 
@@ -798,7 +798,7 @@ func TestMachinePoolInPlace_DisablingAfterEnabledDowngradesCondition(t *testing.
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {
 		assert.Equal(t, metav1.ConditionUnknown, condition.Status)
-		assert.Equal(t, bootstrapv1beta1.MachinePoolInPlaceUpdateDisabledReason, condition.Reason)
+		assert.Equal(t, bootstrapv1beta2.MachinePoolInPlaceUpdateDisabledReason, condition.Reason)
 	}
 
 	assert.Len(t, f.nodes.applied, 1, "the disabled loop must not touch the pool again")
@@ -821,7 +821,7 @@ func TestMachinePoolInPlace_ConnectFailureIsReported(t *testing.T) {
 	err := f.reconcileExpectingError(t)
 	assert.Contains(t, err.Error(), "pool-1-a")
 
-	assert.Empty(t, f.machine(t, "pool-1-a").Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation])
+	assert.Empty(t, f.machine(t, "pool-1-a").Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation])
 
 	condition := f.poolCondition(t)
 	if assert.NotNil(t, condition) {

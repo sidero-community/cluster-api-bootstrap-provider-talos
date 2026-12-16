@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // gateMachine describes one Machine of the fixture cluster and its TalosConfig.
@@ -76,15 +76,15 @@ func (m gateMachine) objects() []client.Object {
 	}
 
 	machine.Spec.Bootstrap.ConfigRef = capiv1.ContractVersionedObjectReference{
-		APIGroup: bootstrapv1beta1.GroupVersion.Group, Kind: "TalosConfig", Name: m.name,
+		APIGroup: bootstrapv1beta2.GroupVersion.Group, Kind: "TalosConfig", Name: m.name,
 	}
 
-	return []client.Object{machine, &bootstrapv1beta1.TalosConfig{
+	return []client.Object{machine, &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: m.name, Namespace: testNamespace,
 			Labels: map[string]string{capiv1.ClusterNameLabel: clusterName},
 		},
-		Spec: bootstrapv1beta1.TalosConfigSpec{GenerateType: m.generateType, RestrictJoin: m.restrictJoin},
+		Spec: bootstrapv1beta2.TalosConfigSpec{GenerateType: m.generateType, RestrictJoin: m.restrictJoin},
 	}}
 }
 
@@ -118,7 +118,7 @@ func newJoinGateFixture(t *testing.T, machines []gateMachine, options ...gateOpt
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, admissionregistrationv1.AddToScheme(scheme))
 	require.NoError(t, capiv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	bundle, err := secrets.NewBundle(secrets.NewClock(), config.TalosVersionCurrent)
 	require.NoError(t, err)

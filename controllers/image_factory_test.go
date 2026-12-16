@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/imagefactory"
 )
 
@@ -55,11 +55,11 @@ func newFakeFactory() *fakeFactory {
 	}
 }
 
-func specWith(version string, extensions ...string) bootstrapv1beta1.TalosConfigSpec {
-	return bootstrapv1beta1.TalosConfigSpec{
+func specWith(version string, extensions ...string) bootstrapv1beta2.TalosConfigSpec {
+	return bootstrapv1beta2.TalosConfigSpec{
 		GenerateType: "worker",
 		TalosVersion: version,
-		ImageFactory: &bootstrapv1beta1.ImageFactorySpec{Extensions: extensions},
+		ImageFactory: &bootstrapv1beta2.ImageFactorySpec{Extensions: extensions},
 	}
 }
 
@@ -124,14 +124,14 @@ func TestResolveImageFactoryErrors(t *testing.T) {
 	tests := []struct {
 		name   string
 		f      *fakeFactory
-		spec   bootstrapv1beta1.TalosConfigSpec
+		spec   bootstrapv1beta2.TalosConfigSpec
 		reason string
 	}{
-		{"unknown extension", newFakeFactory(), specWith("v1.14.2", "siderolabs/nope"), bootstrapv1beta1.ImageFactoryUnknownExtensionReason},
-		{"no released patch", newFakeFactory(), specWith("v1.15", "siderolabs/nvme-cli"), bootstrapv1beta1.ImageFactoryNoReleasedPatchReason},
-		{"invalid version", newFakeFactory(), specWith("latest", "siderolabs/nvme-cli"), bootstrapv1beta1.ImageFactoryInvalidSpecReason},
-		{"empty version", newFakeFactory(), specWith("", "siderolabs/nvme-cli"), bootstrapv1beta1.ImageFactoryInvalidSpecReason},
-		{"factory down", &fakeFactory{err: &imagefactory.FactoryError{Err: errors.New("dial tcp: refused")}}, specWith("v1.14", "siderolabs/nvme-cli"), bootstrapv1beta1.ImageFactoryUnavailableReason},
+		{"unknown extension", newFakeFactory(), specWith("v1.14.2", "siderolabs/nope"), bootstrapv1beta2.ImageFactoryUnknownExtensionReason},
+		{"no released patch", newFakeFactory(), specWith("v1.15", "siderolabs/nvme-cli"), bootstrapv1beta2.ImageFactoryNoReleasedPatchReason},
+		{"invalid version", newFakeFactory(), specWith("latest", "siderolabs/nvme-cli"), bootstrapv1beta2.ImageFactoryInvalidSpecReason},
+		{"empty version", newFakeFactory(), specWith("", "siderolabs/nvme-cli"), bootstrapv1beta2.ImageFactoryInvalidSpecReason},
+		{"factory down", &fakeFactory{err: &imagefactory.FactoryError{Err: errors.New("dial tcp: refused")}}, specWith("v1.14", "siderolabs/nvme-cli"), bootstrapv1beta2.ImageFactoryUnavailableReason},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,16 +145,16 @@ func TestResolveImageFactoryErrors(t *testing.T) {
 		})
 	}
 
-	if _, err := resolveImageFactory(ctx, newFakeFactory(), bootstrapv1beta1.TalosConfigSpec{TalosVersion: "v1.14"}, nil); err != nil {
+	if _, err := resolveImageFactory(ctx, newFakeFactory(), bootstrapv1beta2.TalosConfigSpec{TalosVersion: "v1.14"}, nil); err != nil {
 		t.Fatalf("a spec without imageFactory must resolve to nothing without error, got %v", err)
 	}
 }
 
 func TestSchematicFromSpec(t *testing.T) {
-	s := schematicFromSpec(&bootstrapv1beta1.ImageFactorySpec{
+	s := schematicFromSpec(&bootstrapv1beta2.ImageFactorySpec{
 		Extensions:      []string{" siderolabs/nvme-cli ", "siderolabs/amd-ucode", "siderolabs/nvme-cli"},
 		ExtraKernelArgs: []string{"vga=791"},
-		Overlay:         &bootstrapv1beta1.ImageFactoryOverlay{Name: "rpi_generic", Image: "ghcr.io/siderolabs/sbc-raspberrypi"},
+		Overlay:         &bootstrapv1beta2.ImageFactoryOverlay{Name: "rpi_generic", Image: "ghcr.io/siderolabs/sbc-raspberrypi"},
 		Bootloader:      "sd-boot",
 	})
 	if strings.Join(s.Customization.SystemExtensions.OfficialExtensions, ",") != "siderolabs/amd-ucode,siderolabs/nvme-cli" {

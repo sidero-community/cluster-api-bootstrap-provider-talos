@@ -13,14 +13,18 @@ import (
 
 	bootstrapv1alpha3 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1alpha3"
 	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	// +kubebuilder:scaffold:imports
 )
 
 // Use shared scheme for all calls.
 func init() {
 	utilruntime.Must(capiv1.AddToScheme(scheme.Scheme))
+	// Every served version has to be known here: the conversion webhook turns the two older ones
+	// into v1beta2, the one the controllers work with and the API server stores.
 	utilruntime.Must(bootstrapv1alpha3.AddToScheme(scheme.Scheme))
 	utilruntime.Must(bootstrapv1beta1.AddToScheme(scheme.Scheme))
+	utilruntime.Must(bootstrapv1beta2.AddToScheme(scheme.Scheme))
 	// ExtensionConfig is written by the in-place update registrar, which reaches it through the
 	// manager's client and so needs the type in this shared scheme.
 	utilruntime.Must(runtimev1.AddToScheme(scheme.Scheme))

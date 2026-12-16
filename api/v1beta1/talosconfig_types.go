@@ -188,7 +188,6 @@ type TalosConfigInitializationStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:path=talosconfigs,scope=Namespaced,categories=cluster-api
-// +kubebuilder:storageversion
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Cluster",type="string",JSONPath=".metadata.labels['cluster\\.x-k8s\\.io/cluster-name']",description="Cluster"
 // +kubebuilder:printcolumn:name="Initialized",type="string",JSONPath=`.status.initialization.dataSecretCreated`,description="Bootstrap secret is created"

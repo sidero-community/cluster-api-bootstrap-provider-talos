@@ -22,7 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // The resourceNames below and Config have to name the same CRDs.
@@ -41,8 +41,8 @@ import (
 // object that was valid when it was written.
 func Config() map[client.Object]crdmigrator.ByObjectConfig {
 	return map[client.Object]crdmigrator.ByObjectConfig{
-		&bootstrapv1beta1.TalosConfig{}:         {UseStatusForStorageVersionMigration: true},
-		&bootstrapv1beta1.TalosConfigTemplate{}: {},
+		&bootstrapv1beta2.TalosConfig{}:         {UseStatusForStorageVersionMigration: true},
+		&bootstrapv1beta2.TalosConfigTemplate{}: {},
 	}
 }
 

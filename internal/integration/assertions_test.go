@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	talosclientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 	machineconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
@@ -38,7 +38,7 @@ func assertClusterClientConfig(ctx context.Context, t *testing.T, c client.Clien
 }
 
 // assertMachineConfiguration checks that generated bootstrap data is a valid Talos machine configuration.
-func assertMachineConfiguration(ctx context.Context, t *testing.T, c client.Client, talosConfig *bootstrapv1beta1.TalosConfig) machineconfig.Provider {
+func assertMachineConfiguration(ctx context.Context, t *testing.T, c client.Client, talosConfig *bootstrapv1beta2.TalosConfig) machineconfig.Provider {
 	var bootstrapDataSecret corev1.Secret
 
 	key := types.NamespacedName{
@@ -102,7 +102,7 @@ func assertControllerSecret(ctx context.Context, t *testing.T, c client.Client, 
 }
 
 // assertSameMachineConfigSecrets checks that control plane configs share same set of secrets.
-func assertSameMachineConfigSecrets(ctx context.Context, t *testing.T, c client.Client, talosConfigs ...*bootstrapv1beta1.TalosConfig) {
+func assertSameMachineConfigSecrets(ctx context.Context, t *testing.T, c client.Client, talosConfigs ...*bootstrapv1beta2.TalosConfig) {
 	providers := make([]machineconfig.Provider, len(talosConfigs))
 
 	for i := range providers {
@@ -119,7 +119,7 @@ func assertSameMachineConfigSecrets(ctx context.Context, t *testing.T, c client.
 }
 
 // assertCompatibleMachineConfigs checks that configs share same set of core secrets so that nodes can build a cluster.
-func assertCompatibleMachineConfigs(ctx context.Context, t *testing.T, c client.Client, talosConfigs ...*bootstrapv1beta1.TalosConfig) {
+func assertCompatibleMachineConfigs(ctx context.Context, t *testing.T, c client.Client, talosConfigs ...*bootstrapv1beta2.TalosConfig) {
 	providers := make([]machineconfig.Provider, len(talosConfigs))
 
 	for i := range providers {

@@ -13,14 +13,14 @@ import (
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 
 	bootstrapv1alpha3 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1alpha3"
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
-func imageFactorySpec() *bootstrapv1beta1.ImageFactorySpec {
-	return &bootstrapv1beta1.ImageFactorySpec{
+func imageFactorySpec() *bootstrapv1beta2.ImageFactorySpec {
+	return &bootstrapv1beta2.ImageFactorySpec{
 		Extensions:      []string{"siderolabs/nvme-cli", "siderolabs/intel-ucode"},
 		ExtraKernelArgs: []string{"talos.logging.kernel=udp://10.0.0.5:514/"},
-		Overlay:         &bootstrapv1beta1.ImageFactoryOverlay{Name: "rpi_generic", Image: "ghcr.io/siderolabs/sbc-raspberrypi"},
+		Overlay:         &bootstrapv1beta2.ImageFactoryOverlay{Name: "rpi_generic", Image: "ghcr.io/siderolabs/sbc-raspberrypi"},
 		Bootloader:      "sd-boot",
 	}
 }
@@ -30,10 +30,10 @@ func imageFactorySpec() *bootstrapv1beta1.ImageFactorySpec {
 func TestTalosConfigRoundTripPreservesImageFactory(t *testing.T) {
 	t.Parallel()
 
-	hub := &bootstrapv1beta1.TalosConfig{
+	hub := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
-		Spec:       bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14", ImageFactory: imageFactorySpec(), ResetOnDelete: true},
-		Status: bootstrapv1beta1.TalosConfigStatus{ImageFactory: &bootstrapv1beta1.ImageFactoryStatus{
+		Spec:       bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14", ImageFactory: imageFactorySpec(), ResetOnDelete: true},
+		Status: bootstrapv1beta2.TalosConfigStatus{ImageFactory: &bootstrapv1beta2.ImageFactoryStatus{
 			TalosVersion: "v1.14.2", SchematicID: "abc", InstallerImage: "factory.talos.dev/metal-installer/abc:v1.14.2", ObservedInputs: "deadbeef",
 		}},
 	}
@@ -42,7 +42,7 @@ func TestTalosConfigRoundTripPreservesImageFactory(t *testing.T) {
 	require.NoError(t, spoke.ConvertFrom(hub))
 	assert.Contains(t, spoke.Annotations, utilconversion.DataAnnotation)
 
-	restored := &bootstrapv1beta1.TalosConfig{}
+	restored := &bootstrapv1beta2.TalosConfig{}
 	require.NoError(t, spoke.ConvertTo(restored))
 
 	assert.Equal(t, hub.Spec, restored.Spec)
@@ -60,7 +60,7 @@ func TestTalosConfigTemplateRoundTripPreservesImageFactory(t *testing.T) {
 	spoke := &bootstrapv1alpha3.TalosConfigTemplate{}
 	require.NoError(t, spoke.ConvertFrom(hub))
 
-	restored := &bootstrapv1beta1.TalosConfigTemplate{}
+	restored := &bootstrapv1beta2.TalosConfigTemplate{}
 	require.NoError(t, spoke.ConvertTo(restored))
 
 	assert.Equal(t, hub.Spec, restored.Spec)

@@ -24,7 +24,7 @@ import (
 	runtimehooksv1 "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1"
 	"sigs.k8s.io/cluster-api/util"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 const (
@@ -447,7 +447,7 @@ func (h *Handler) desiredConfig(ctx context.Context, machine *clusterv1.Machine,
 		return nil, false, err
 	}
 
-	return data, secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation] == expected, nil
+	return data, secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation] == expected, nil
 }
 
 // providerIDPlaceholder is the literal a machine configuration may carry where the Machine's
@@ -502,13 +502,13 @@ func desiredConfigHash(machine *clusterv1.Machine, bootstrapConfig runtimeRawExt
 		return "", fmt.Errorf("desired bootstrap config was not provided")
 	}
 
-	var spec bootstrapv1beta1.TalosConfigSpec
+	var spec bootstrapv1beta2.TalosConfigSpec
 
 	if err := remarshalInto(obj["spec"], &spec); err != nil {
 		return "", fmt.Errorf("failed to decode desired TalosConfig spec: %w", err)
 	}
 
-	return bootstrapv1beta1.InPlaceConfigHash(spec, strings.TrimPrefix(machine.Spec.Version, "v"), installerImage)
+	return bootstrapv1beta2.InPlaceConfigHash(spec, strings.TrimPrefix(machine.Spec.Version, "v"), installerImage)
 }
 
 // installImage reads the installer image out of a rendered Talos machine configuration, with
@@ -627,7 +627,7 @@ func (h *Handler) installerImage(ctx context.Context, machine *clusterv1.Machine
 		return "", nil
 	}
 
-	config := &bootstrapv1beta1.TalosConfig{}
+	config := &bootstrapv1beta2.TalosConfig{}
 
 	key := types.NamespacedName{Namespace: machine.Namespace, Name: ref.Name}
 	if err := h.client.Get(ctx, key, config); err != nil {

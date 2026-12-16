@@ -23,7 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // secret returns a Secret from the fixture's cluster namespace.
@@ -58,7 +58,7 @@ func TestReconcileRendersClusterNetworkCIDRs(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 
-			f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: version}, nil)
+			f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: version}, nil)
 			f.setClusterNetwork(t, "10.244.0.0/16", "10.96.0.0/12")
 
 			require.NoError(t, f.reconcile(t))
@@ -75,7 +75,7 @@ func TestReconcileRendersClusterNetworkCIDRs(t *testing.T) {
 func TestReconcileWritesTheTalosconfigSecret(t *testing.T) {
 	t.Parallel()
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "controlplane", TalosVersion: "v1.14"}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "controlplane", TalosVersion: "v1.14"}, nil)
 
 	require.NoError(t, f.reconcile(t), "first reconcile renders the bootstrap data")
 	require.NoError(t, f.reconcile(t), "second reconcile maintains the cluster-wide talosconfig")
@@ -120,7 +120,7 @@ func TestReconcileUserConfigWritesTheKubernetesCA(t *testing.T) {
 
 			data, bundle := userSuppliedConfig(t, contract)
 
-			f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "none", Data: data}, nil)
+			f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "none", Data: data}, nil)
 
 			require.NoError(t, f.reconcile(t))
 
@@ -151,10 +151,10 @@ func TestReconcileRendersTheMachineNameAsHostname(t *testing.T) {
 		t.Run("version="+tc.version, func(t *testing.T) {
 			t.Parallel()
 
-			f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{
+			f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{
 				GenerateType: "worker",
 				TalosVersion: tc.version,
-				Hostname:     bootstrapv1beta1.HostnameSpec{Source: bootstrapv1beta1.HostnameSourceMachineName},
+				Hostname:     bootstrapv1beta2.HostnameSpec{Source: bootstrapv1beta2.HostnameSourceMachineName},
 			}, nil)
 
 			require.NoError(t, f.reconcile(t))
@@ -222,7 +222,7 @@ func TestReconcileLetsAStrategicPatchOverrideTheDiskSelector(t *testing.T) {
 func TestReconcileWritesOnlyV1Beta2Conditions(t *testing.T) {
 	t.Parallel()
 
-	f := newImageFactoryFixture(t, bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14"}, nil)
+	f := newImageFactoryFixture(t, bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.14"}, nil)
 
 	require.NoError(t, f.reconcile(t))
 

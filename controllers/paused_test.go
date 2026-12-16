@@ -16,7 +16,7 @@ import (
 	capiv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // notPaused is the Paused condition of a config that was reconciled before and is not paused.
@@ -32,7 +32,7 @@ func notPaused() metav1.Condition {
 
 // neverReconciled drops the Paused condition a fixture starts with.
 func neverReconciled() readyOption {
-	return func(_ *capiv1.Machine, config *bootstrapv1beta1.TalosConfig, _ *corev1.Secret) {
+	return func(_ *capiv1.Machine, config *bootstrapv1beta2.TalosConfig, _ *corev1.Secret) {
 		config.Status.Conditions = nil
 	}
 }
@@ -49,7 +49,7 @@ func (f *readyFixture) updateCluster(t *testing.T, mutate func(*capiv1.Cluster))
 	require.NoError(t, f.client.Update(context.Background(), cluster))
 }
 
-func (f *readyFixture) updateConfig(t *testing.T, mutate func(*bootstrapv1beta1.TalosConfig)) {
+func (f *readyFixture) updateConfig(t *testing.T, mutate func(*bootstrapv1beta2.TalosConfig)) {
 	t.Helper()
 
 	config := f.config(t)
@@ -85,7 +85,7 @@ func TestPausedClusterIsReportedOnTheConfig(t *testing.T) {
 
 func TestPausedAnnotationIsReportedOnTheConfig(t *testing.T) {
 	f := newReadyFixture(t)
-	f.updateConfig(t, func(config *bootstrapv1beta1.TalosConfig) {
+	f.updateConfig(t, func(config *bootstrapv1beta2.TalosConfig) {
 		config.Annotations = map[string]string{capiv1.PausedAnnotation: ""}
 	})
 

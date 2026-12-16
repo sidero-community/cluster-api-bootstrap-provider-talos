@@ -24,12 +24,12 @@ import (
 	"sigs.k8s.io/cluster-api/util/collections"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/configowner"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 )
 
-func (r *TalosConfigReconciler) fetchSecret(ctx context.Context, config *bootstrapv1beta1.TalosConfig, secretName string) (*corev1.Secret, error) {
+func (r *TalosConfigReconciler) fetchSecret(ctx context.Context, config *bootstrapv1beta2.TalosConfig, secretName string) (*corev1.Secret, error) {
 	retSecret := &corev1.Secret{}
 	err := r.Client.Get(ctx, client.ObjectKey{
 		Namespace: config.GetNamespace(),
@@ -188,7 +188,7 @@ func (r *TalosConfigReconciler) writeK8sCASecret(ctx context.Context, scope *Tal
 // freezing it would strand the pool on the configuration it was created with — Cluster API
 // offers no in-place update flow for pools, so nothing else would ever rewrite it.
 func (r *TalosConfigReconciler) rewritesBootstrapData(scope *TalosConfigScope) bool {
-	if bootstrapv1beta1.IsInPlaceUpdate(scope.Config) {
+	if bootstrapv1beta2.IsInPlaceUpdate(scope.Config) {
 		return true
 	}
 
@@ -236,7 +236,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 			return dataSecretName, nil
 		}
 
-		if existing.Annotations != nil && existing.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation] == configHash {
+		if existing.Annotations != nil && existing.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation] == configHash {
 			// Already regenerated for this desired spec; rewriting would only churn the
 			// resourceVersion on every reconcile while the update is in progress.
 			return dataSecretName, nil
@@ -249,7 +249,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 			patched.Annotations = map[string]string{}
 		}
 
-		patched.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation] = configHash
+		patched.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation] = configHash
 		setInstallerImageAnnotation(patched.Annotations, installerImage)
 		patched.Data = map[string][]byte{
 			"value": data,
@@ -263,7 +263,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 	}
 
 	annotations := map[string]string{
-		bootstrapv1beta1.InPlaceConfigHashAnnotation: configHash,
+		bootstrapv1beta2.InPlaceConfigHashAnnotation: configHash,
 	}
 	setInstallerImageAnnotation(annotations, installerImage)
 
@@ -276,7 +276,7 @@ func (r *TalosConfigReconciler) writeBootstrapData(ctx context.Context, scope *T
 			},
 			Annotations: annotations,
 			OwnerReferences: []metav1.OwnerReference{
-				*metav1.NewControllerRef(scope.Config, bootstrapv1beta1.GroupVersion.WithKind("TalosConfig")),
+				*metav1.NewControllerRef(scope.Config, bootstrapv1beta2.GroupVersion.WithKind("TalosConfig")),
 			},
 		},
 		Data: map[string][]byte{
@@ -370,10 +370,10 @@ func (r *TalosConfigReconciler) reconcileClientConfig(ctx context.Context, log l
 // when the configuration names no resolved image any more.
 func setInstallerImageAnnotation(annotations map[string]string, installerImage string) {
 	if installerImage == "" {
-		delete(annotations, bootstrapv1beta1.InstallerImageAnnotation)
+		delete(annotations, bootstrapv1beta2.InstallerImageAnnotation)
 
 		return
 	}
 
-	annotations[bootstrapv1beta1.InstallerImageAnnotation] = installerImage
+	annotations[bootstrapv1beta2.InstallerImageAnnotation] = installerImage
 }

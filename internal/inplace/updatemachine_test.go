@@ -24,7 +24,7 @@ import (
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	runtimehooksv1 "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // machineConfigWithImage renders a minimal but valid Talos machine configuration pinned to
@@ -235,13 +235,13 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, clusterv1.AddToScheme(scheme))
-	require.NoError(t, bootstrapv1beta1.AddToScheme(scheme))
+	require.NoError(t, bootstrapv1beta2.AddToScheme(scheme))
 
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace:   namespace,
 			Name:        "machine-1-bootstrap-data",
-			Annotations: map[string]string{bootstrapv1beta1.InPlaceConfigHashAnnotation: secretHash},
+			Annotations: map[string]string{bootstrapv1beta2.InPlaceConfigHashAnnotation: secretHash},
 		},
 		Data: map[string][]byte{"value": []byte(machineConfigWithImage(configImage))},
 	}
@@ -259,12 +259,12 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 		},
 	}
 
-	liveConfig := &bootstrapv1beta1.TalosConfig{
+	liveConfig := &bootstrapv1beta2.TalosConfig{
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "machine-1"},
-		Spec:       bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"},
+		Spec:       bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"},
 	}
 	if resolvedImage != "" {
-		liveConfig.Status.ImageFactory = &bootstrapv1beta1.ImageFactoryStatus{InstallerImage: resolvedImage}
+		liveConfig.Status.ImageFactory = &bootstrapv1beta2.ImageFactoryStatus{InstallerImage: resolvedImage}
 	}
 
 	handler := NewHandler(
@@ -282,7 +282,7 @@ func newUpdateFixture(t *testing.T, runningVersion, configImage, secretHash, res
 			Version:     "v1.34.0",
 			Bootstrap: clusterv1.Bootstrap{
 				DataSecretName: new("machine-1-bootstrap-data"),
-				ConfigRef:      clusterv1.ContractVersionedObjectReference{APIGroup: bootstrapv1beta1.GroupVersion.Group, Kind: "TalosConfig", Name: "machine-1"},
+				ConfigRef:      clusterv1.ContractVersionedObjectReference{APIGroup: bootstrapv1beta2.GroupVersion.Group, Kind: "TalosConfig", Name: "machine-1"},
 			},
 		},
 		// Deliberately no status: cleanupMachine drops it before the request is sent.
@@ -323,8 +323,8 @@ func (f *updateFixture) update(t *testing.T) *runtimehooksv1.UpdateMachineRespon
 func freshHash(t *testing.T) string {
 	t.Helper()
 
-	hash, err := bootstrapv1beta1.InPlaceConfigHash(
-		bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"},
+	hash, err := bootstrapv1beta2.InPlaceConfigHash(
+		bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"},
 		"1.34.0",
 		"",
 	)
@@ -787,8 +787,8 @@ func TestUpdateMachine_HashesTheRecordedInstallerImage(t *testing.T) {
 
 	const image = "factory.example.test/metal-installer/abc:v1.13.0"
 
-	hash, err := bootstrapv1beta1.InPlaceConfigHash(
-		bootstrapv1beta1.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"}, "1.34.0", image)
+	hash, err := bootstrapv1beta2.InPlaceConfigHash(
+		bootstrapv1beta2.TalosConfigSpec{GenerateType: "worker", TalosVersion: "v1.13"}, "1.34.0", image)
 	require.NoError(t, err)
 
 	f := newUpdateFixture(t, "v1.13.0", image, hash, image)

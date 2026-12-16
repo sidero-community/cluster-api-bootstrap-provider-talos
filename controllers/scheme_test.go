@@ -15,6 +15,7 @@ import (
 
 	bootstrapv1alpha3 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1alpha3"
 	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
 // The manager builds its client from this shared scheme, so a type missing here fails only at
@@ -25,6 +26,7 @@ func TestSharedSchemeKnowsEveryTypeTheManagerUses(t *testing.T) {
 	t.Parallel()
 
 	for name, obj := range map[string]runtime.Object{
+		"TalosConfig v1beta2":  &bootstrapv1beta2.TalosConfig{},
 		"TalosConfig v1beta1":  &bootstrapv1beta1.TalosConfig{},
 		"TalosConfig v1alpha3": &bootstrapv1alpha3.TalosConfig{},
 		"Machine":              &capiv1.Machine{},

@@ -23,7 +23,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	bootstrapv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bootstrapv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 	"github.com/siderolabs/cluster-api-bootstrap-provider-talos/internal/inplace"
 )
 
@@ -64,7 +64,7 @@ func (r *TalosConfigReconciler) reconcileMachinePool(ctx context.Context, log lo
 	// The hash on the secret, rather than the one just computed, is what a member is recorded as
 	// running: it is stamped on the very bytes being applied. An unstamped secret would compare
 	// equal to every un-annotated Machine and quietly skip the whole pool, so refuse it.
-	appliedHash := secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation]
+	appliedHash := secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation]
 	if appliedHash == "" {
 		err := fmt.Errorf("bootstrap data secret %s/%s carries no configuration hash", secret.Namespace, secret.Name)
 		markPoolUnreadable(config, "Cannot tell which members are up to date", err)
@@ -81,7 +81,7 @@ func (r *TalosConfigReconciler) reconcileMachinePool(ctx context.Context, log lo
 
 	if len(machines) == 0 {
 		setMachinePoolInPlaceCondition(config, metav1.ConditionUnknown,
-			bootstrapv1beta1.MachinePoolInPlaceUpdateMachinesUnavailableReason,
+			bootstrapv1beta2.MachinePoolInPlaceUpdateMachinesUnavailableReason,
 			"Cluster API created no Machines for this MachinePool, so its members cannot be "+
 				"reached; the rendered configuration applies to instances created from now on")
 
@@ -91,7 +91,7 @@ func (r *TalosConfigReconciler) reconcileMachinePool(ctx context.Context, log lo
 	converged, err := r.applyToPoolMachines(ctx, log, scope, machines, data, appliedHash)
 	if err != nil {
 		setMachinePoolInPlaceCondition(config, metav1.ConditionFalse,
-			bootstrapv1beta1.MachinePoolInPlaceUpdateFailedReason,
+			bootstrapv1beta2.MachinePoolInPlaceUpdateFailedReason,
 			fmt.Sprintf("%d of %d MachinePool machines updated: %s", converged, len(machines), err))
 
 		return ctrl.Result{}, err
@@ -99,22 +99,22 @@ func (r *TalosConfigReconciler) reconcileMachinePool(ctx context.Context, log lo
 
 	if converged < len(machines) {
 		setMachinePoolInPlaceCondition(config, metav1.ConditionFalse,
-			bootstrapv1beta1.MachinePoolInPlaceUpdateInProgressReason,
+			bootstrapv1beta2.MachinePoolInPlaceUpdateInProgressReason,
 			fmt.Sprintf("%d of %d MachinePool machines updated", converged, len(machines)))
 
 		return ctrl.Result{RequeueAfter: poolConvergenceRequeue}, nil
 	}
 
 	setMachinePoolInPlaceCondition(config, metav1.ConditionTrue,
-		bootstrapv1beta1.MachinePoolInPlaceUpdateUpToDateReason,
+		bootstrapv1beta2.MachinePoolInPlaceUpdateUpToDateReason,
 		fmt.Sprintf("%d of %d MachinePool machines updated", converged, len(machines)))
 
 	return ctrl.Result{}, nil
 }
 
-func setMachinePoolInPlaceCondition(config *bootstrapv1beta1.TalosConfig, status metav1.ConditionStatus, reason, message string) {
+func setMachinePoolInPlaceCondition(config *bootstrapv1beta2.TalosConfig, status metav1.ConditionStatus, reason, message string) {
 	conditions.Set(config, metav1.Condition{
-		Type:    bootstrapv1beta1.MachinePoolInPlaceUpdateCondition,
+		Type:    bootstrapv1beta2.MachinePoolInPlaceUpdateCondition,
 		Status:  status,
 		Reason:  reason,
 		Message: message,
@@ -126,9 +126,9 @@ func setMachinePoolInPlaceCondition(config *bootstrapv1beta1.TalosConfig, status
 // Every one of these paths returns before a single member is looked at, so the previous value of
 // the condition says nothing about the present. A persistent failure that left an earlier True
 // standing would report a pool as up to date on the strength of a reading that was never taken.
-func markPoolUnreadable(config *bootstrapv1beta1.TalosConfig, what string, err error) {
+func markPoolUnreadable(config *bootstrapv1beta2.TalosConfig, what string, err error) {
 	setMachinePoolInPlaceCondition(config, metav1.ConditionUnknown,
-		bootstrapv1beta1.MachinePoolInPlaceUpdateInternalErrorReason,
+		bootstrapv1beta2.MachinePoolInPlaceUpdateInternalErrorReason,
 		fmt.Sprintf("%s: %s", what, err))
 }
 
@@ -137,14 +137,14 @@ func markPoolUnreadable(config *bootstrapv1beta1.TalosConfig, what string, err e
 //
 // Only an existing condition is touched: a pool that has never been updated in place should not
 // grow a condition just because the flag is off.
-func markMachinePoolInPlaceDisabled(config *bootstrapv1beta1.TalosConfig) {
-	existing := meta.FindStatusCondition(config.Status.Conditions, bootstrapv1beta1.MachinePoolInPlaceUpdateCondition)
-	if existing == nil || existing.Reason == bootstrapv1beta1.MachinePoolInPlaceUpdateDisabledReason {
+func markMachinePoolInPlaceDisabled(config *bootstrapv1beta2.TalosConfig) {
+	existing := meta.FindStatusCondition(config.Status.Conditions, bootstrapv1beta2.MachinePoolInPlaceUpdateCondition)
+	if existing == nil || existing.Reason == bootstrapv1beta2.MachinePoolInPlaceUpdateDisabledReason {
 		return
 	}
 
 	setMachinePoolInPlaceCondition(config, metav1.ConditionUnknown,
-		bootstrapv1beta1.MachinePoolInPlaceUpdateDisabledReason,
+		bootstrapv1beta2.MachinePoolInPlaceUpdateDisabledReason,
 		"MachinePool in-place updates are disabled; the pool's members are no longer being reconciled "+
 			"against the rendered configuration")
 }
@@ -168,7 +168,7 @@ func (r *TalosConfigReconciler) poolBootstrapData(ctx context.Context, log logr.
 
 	secret, err := r.fetchSecret(ctx, scope.Config, dataSecretName)
 	switch {
-	case err == nil && secret.Annotations[bootstrapv1beta1.InPlaceConfigHashAnnotation] == desiredHash:
+	case err == nil && secret.Annotations[bootstrapv1beta2.InPlaceConfigHashAnnotation] == desiredHash:
 		return secret, nil
 	case err != nil && !k8serrors.IsNotFound(err):
 		return nil, err
@@ -237,7 +237,7 @@ func (r *TalosConfigReconciler) applyToPoolMachines(
 	for i := range machines {
 		machine := &machines[i]
 
-		if machine.Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation] == appliedHash {
+		if machine.Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation] == appliedHash {
 			converged++
 
 			continue
@@ -309,7 +309,7 @@ func (r *TalosConfigReconciler) applyToPoolMachine(
 		patched.Annotations = map[string]string{}
 	}
 
-	patched.Annotations[bootstrapv1beta1.AppliedConfigHashAnnotation] = appliedHash
+	patched.Annotations[bootstrapv1beta2.AppliedConfigHashAnnotation] = appliedHash
 
 	if err := r.Client.Patch(ctx, patched, client.MergeFrom(machine)); err != nil {
 		return fmt.Errorf("failed recording the applied configuration hash: %w", err)

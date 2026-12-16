@@ -11,18 +11,18 @@ import (
 	utilconversion "sigs.k8s.io/cluster-api/util/conversion"
 	"sigs.k8s.io/controller-runtime/pkg/conversion"
 
-	bsv1beta1 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta1"
+	bsv1beta2 "github.com/siderolabs/cluster-api-bootstrap-provider-talos/api/v1beta2"
 )
 
-// ConvertTo converts this TalosConfig to the Hub version (v1beta1).
+// ConvertTo converts this TalosConfig to the Hub version (v1beta2).
 func (src *TalosConfig) ConvertTo(dstRaw conversion.Hub) error {
-	dst := dstRaw.(*bsv1beta1.TalosConfig)
-	if err := Convert_v1alpha3_TalosConfig_To_v1beta1_TalosConfig(src, dst, nil); err != nil {
+	dst := dstRaw.(*bsv1beta2.TalosConfig)
+	if err := Convert_v1alpha3_TalosConfig_To_v1beta2_TalosConfig(src, dst, nil); err != nil {
 		return err
 	}
 
 	// Restore the Hub-only fields that ConvertFrom stashed on the way down.
-	restored := &bsv1beta1.TalosConfig{}
+	restored := &bsv1beta2.TalosConfig{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
 	if err != nil {
 		return err
@@ -35,20 +35,20 @@ func (src *TalosConfig) ConvertTo(dstRaw conversion.Hub) error {
 	dst.Status.ImageFactory = restored.Status.ImageFactory
 
 	// Recover intent for bool values converted to *bool.
-	initialization := bsv1beta1.TalosConfigInitializationStatus{}
+	initialization := bsv1beta2.TalosConfigInitializationStatus{}
 	restoredBootstrapDataSecretCreated := restored.Status.Initialization.DataSecretCreated
 	clusterv1beta2.Convert_bool_To_Pointer_bool(src.Status.Ready, ok, restoredBootstrapDataSecretCreated, &initialization.DataSecretCreated)
-	if !reflect.DeepEqual(initialization, bsv1beta1.TalosConfigInitializationStatus{}) {
+	if !reflect.DeepEqual(initialization, bsv1beta2.TalosConfigInitializationStatus{}) {
 		dst.Status.Initialization = initialization
 	}
 
 	return nil
 }
 
-// ConvertFrom converts from the Hub version (v1beta1) to this version (v1alpha3).
+// ConvertFrom converts from the Hub version (v1beta2) to this version (v1alpha3).
 func (dst *TalosConfig) ConvertFrom(srcRaw conversion.Hub) error {
-	src := srcRaw.(*bsv1beta1.TalosConfig)
-	if err := Convert_v1beta1_TalosConfig_To_v1alpha3_TalosConfig(src, dst, nil); err != nil {
+	src := srcRaw.(*bsv1beta2.TalosConfig)
+	if err := Convert_v1beta2_TalosConfig_To_v1alpha3_TalosConfig(src, dst, nil); err != nil {
 		return err
 	}
 
@@ -62,24 +62,24 @@ func (dst *TalosConfig) ConvertFrom(srcRaw conversion.Hub) error {
 }
 
 func (src *TalosConfigList) ConvertTo(dstRaw conversion.Hub) error {
-	dst := dstRaw.(*bsv1beta1.TalosConfigList)
-	return Convert_v1alpha3_TalosConfigList_To_v1beta1_TalosConfigList(src, dst, nil)
+	dst := dstRaw.(*bsv1beta2.TalosConfigList)
+	return Convert_v1alpha3_TalosConfigList_To_v1beta2_TalosConfigList(src, dst, nil)
 }
 
 func (dst *TalosConfigList) ConvertFrom(srcRaw conversion.Hub) error {
-	src := srcRaw.(*bsv1beta1.TalosConfigList)
-	return Convert_v1beta1_TalosConfigList_To_v1alpha3_TalosConfigList(src, dst, nil)
+	src := srcRaw.(*bsv1beta2.TalosConfigList)
+	return Convert_v1beta2_TalosConfigList_To_v1alpha3_TalosConfigList(src, dst, nil)
 }
 
-// ConvertTo converts this TalosConfigTemplate to the Hub version (v1beta1).
+// ConvertTo converts this TalosConfigTemplate to the Hub version (v1beta2).
 func (src *TalosConfigTemplate) ConvertTo(dstRaw conversion.Hub) error {
-	dst := dstRaw.(*bsv1beta1.TalosConfigTemplate)
-	if err := Convert_v1alpha3_TalosConfigTemplate_To_v1beta1_TalosConfigTemplate(src, dst, nil); err != nil {
+	dst := dstRaw.(*bsv1beta2.TalosConfigTemplate)
+	if err := Convert_v1alpha3_TalosConfigTemplate_To_v1beta2_TalosConfigTemplate(src, dst, nil); err != nil {
 		return err
 	}
 
 	// Restore the Hub-only fields that ConvertFrom stashed on the way down.
-	restored := &bsv1beta1.TalosConfigTemplate{}
+	restored := &bsv1beta2.TalosConfigTemplate{}
 	ok, err := utilconversion.UnmarshalData(src, restored)
 	if err != nil || !ok {
 		return err
@@ -96,10 +96,10 @@ func (src *TalosConfigTemplate) ConvertTo(dstRaw conversion.Hub) error {
 	return nil
 }
 
-// ConvertFrom converts from the Hub version (v1beta1) to this version (v1alpha3).
+// ConvertFrom converts from the Hub version (v1beta2) to this version (v1alpha3).
 func (dst *TalosConfigTemplate) ConvertFrom(srcRaw conversion.Hub) error {
-	src := srcRaw.(*bsv1beta1.TalosConfigTemplate)
-	if err := Convert_v1beta1_TalosConfigTemplate_To_v1alpha3_TalosConfigTemplate(src, dst, nil); err != nil {
+	src := srcRaw.(*bsv1beta2.TalosConfigTemplate)
+	if err := Convert_v1beta2_TalosConfigTemplate_To_v1alpha3_TalosConfigTemplate(src, dst, nil); err != nil {
 		return err
 	}
 
@@ -112,17 +112,17 @@ func (dst *TalosConfigTemplate) ConvertFrom(srcRaw conversion.Hub) error {
 }
 
 func (src *TalosConfigTemplateList) ConvertTo(dstRaw conversion.Hub) error {
-	dst := dstRaw.(*bsv1beta1.TalosConfigTemplateList)
-	return Convert_v1alpha3_TalosConfigTemplateList_To_v1beta1_TalosConfigTemplateList(src, dst, nil)
+	dst := dstRaw.(*bsv1beta2.TalosConfigTemplateList)
+	return Convert_v1alpha3_TalosConfigTemplateList_To_v1beta2_TalosConfigTemplateList(src, dst, nil)
 }
 
 func (dst *TalosConfigTemplateList) ConvertFrom(srcRaw conversion.Hub) error {
-	src := srcRaw.(*bsv1beta1.TalosConfigTemplateList)
-	return Convert_v1beta1_TalosConfigTemplateList_To_v1alpha3_TalosConfigTemplateList(src, dst, nil)
+	src := srcRaw.(*bsv1beta2.TalosConfigTemplateList)
+	return Convert_v1beta2_TalosConfigTemplateList_To_v1alpha3_TalosConfigTemplateList(src, dst, nil)
 }
 
-func Convert_v1alpha3_TalosConfigStatus_To_v1beta1_TalosConfigStatus(in *TalosConfigStatus, out *bsv1beta1.TalosConfigStatus, s apimachineryconversion.Scope) error {
-	if err := autoConvert_v1alpha3_TalosConfigStatus_To_v1beta1_TalosConfigStatus(in, out, s); err != nil {
+func Convert_v1alpha3_TalosConfigStatus_To_v1beta2_TalosConfigStatus(in *TalosConfigStatus, out *bsv1beta2.TalosConfigStatus, s apimachineryconversion.Scope) error {
+	if err := autoConvert_v1alpha3_TalosConfigStatus_To_v1beta2_TalosConfigStatus(in, out, s); err != nil {
 		return err
 	}
 
@@ -140,8 +140,8 @@ func Convert_v1alpha3_TalosConfigStatus_To_v1beta1_TalosConfigStatus(in *TalosCo
 	return nil
 }
 
-func Convert_v1beta1_TalosConfigStatus_To_v1alpha3_TalosConfigStatus(in *bsv1beta1.TalosConfigStatus, out *TalosConfigStatus, s apimachineryconversion.Scope) error {
-	if err := autoConvert_v1beta1_TalosConfigStatus_To_v1alpha3_TalosConfigStatus(in, out, s); err != nil {
+func Convert_v1beta2_TalosConfigStatus_To_v1alpha3_TalosConfigStatus(in *bsv1beta2.TalosConfigStatus, out *TalosConfigStatus, s apimachineryconversion.Scope) error {
+	if err := autoConvert_v1beta2_TalosConfigStatus_To_v1alpha3_TalosConfigStatus(in, out, s); err != nil {
 		return err
 	}
 
@@ -166,20 +166,20 @@ func Convert_v1beta1_TalosConfigStatus_To_v1alpha3_TalosConfigStatus(in *bsv1bet
 	return nil
 }
 
-// Convert_v1beta1_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource converts a
+// Convert_v1beta2_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource converts a
 // hub template resource down to v1alpha3.
 //
 // v1alpha3 has no template metadata, so the field is dropped here and restored from the
 // conversion-data annotation by TalosConfigTemplate.ConvertTo.
-func Convert_v1beta1_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource(in *bsv1beta1.TalosConfigTemplateResource, out *TalosConfigTemplateResource, s apimachineryconversion.Scope) error {
-	return autoConvert_v1beta1_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource(in, out, s)
+func Convert_v1beta2_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource(in *bsv1beta2.TalosConfigTemplateResource, out *TalosConfigTemplateResource, s apimachineryconversion.Scope) error {
+	return autoConvert_v1beta2_TalosConfigTemplateResource_To_v1alpha3_TalosConfigTemplateResource(in, out, s)
 }
 
-// Convert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec converts the hub spec down to
+// Convert_v1beta2_TalosConfigSpec_To_v1alpha3_TalosConfigSpec converts the hub spec down to
 // v1alpha3. spec.imageFactory and spec.resetOnDelete have no v1alpha3 counterpart and are dropped here; ConvertFrom
 // stashes the hub object so ConvertTo restores it on the way back up.
-func Convert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in *bsv1beta1.TalosConfigSpec, out *TalosConfigSpec, s apimachineryconversion.Scope) error {
-	return autoConvert_v1beta1_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in, out, s)
+func Convert_v1beta2_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in *bsv1beta2.TalosConfigSpec, out *TalosConfigSpec, s apimachineryconversion.Scope) error {
+	return autoConvert_v1beta2_TalosConfigSpec_To_v1alpha3_TalosConfigSpec(in, out, s)
 }
 
 // Convert_v1alpha3_Condition_To_v1_Condition is required by conversion-gen for the status
